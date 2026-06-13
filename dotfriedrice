@@ -1,0 +1,2644 @@
+#!/usr/bin/env bash
+# Install DotFriedRice, run: dotfriedrice --help for help and examples.
+
+set -o errexit
+
+# Figure out the DotFriedRice path and the state of the system.
+DOTFRIEDRICE_FIRST_RUN="0"
+DOTFRIEDRICE_PATH_CONFIGURED="${DOTFRIEDRICE_PATH:-}"
+[ -z "${DOTFRIEDRICE_PATH}" ] && DOTFRIEDRICE_FIRST_RUN="1"
+DOTFRIEDRICE_PATH="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
+
+# shellcheck disable=SC1091
+. "${DOTFRIEDRICE_PATH}/bootstrap"
+
+# shellcheck disable=SC1091
+. "${DOTFRIEDRICE_PATH}/dotfriedrice-config"
+
+# Only run these when calling the script, not sourcing it.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/packages/arch"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/packages/debian"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/packages/darwin"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/mise_languages"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/scripts"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/config_install"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/sudoers_entries"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/udev_rules"
+  # shellcheck disable=SC1091
+  . "${DOTFRIEDRICE_PATH}/_install/default/systemd_services"
+
+  # Pull in the latest remote changes and maybe install them.
+  PULL="0"
+  PULL_UPDATE="0"
+
+  SKIP_SYSTEM_PACKAGES="0"
+
+  DOTFRIEDRICE_CLONE_URL="${DOTFRIEDRICE_CLONE_URL:-https://github.com/nickjj/dotfriedrice}"
+  DOTFRIEDRICE_UPSTREAM_URL="${DOTFRIEDRICE_UPSTREAM_URL:-https://github.com/nickjj/dotfriedrice}"
+  DOTFRIEDRICE_BRANCH="${DOTFRIEDRICE_BRANCH:-master}"
+
+  YOUR_NAME="${YOUR_NAME:-}"
+  YOUR_EMAIL="${YOUR_EMAIL:-}"
+
+  # Do we want to auto confirm installing config files during installation?
+  CONFIG_INSTALL_AUTO_CONFIRM="${CONFIG_INSTALL_AUTO_CONFIRM:-0}"
+
+  # Do we want to auto confirm packages during installation?
+  PACKAGES_AUTO_CONFIRM="${PACKAGES_AUTO_CONFIRM:-0}"
+
+  # Is the variable defined as an array or string? -z doesn't reliably work
+  # on arrays since it only looks at the first element.
+  if [[ "${PACKAGES_PACMAN+x}" ]]; then
+    # If the variable is defined with an empty value, the intent is to
+    # override the defaults with nothing.
+    [ -z "${PACKAGES_PACMAN}" ] && PACKAGES_PACMAN=()
+  else
+    PACKAGES_PACMAN=("${DEFAULT_PACKAGES_PACMAN[@]}")
+  fi
+
+  if [[ "${PACKAGES_PACMAN_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_PACMAN_EXTRAS}" ] && PACKAGES_PACMAN_EXTRAS=()
+  else
+    PACKAGES_PACMAN_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_PACMAN_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_PACMAN_SKIP}" ] && PACKAGES_PACMAN_SKIP=()
+  else
+    PACKAGES_PACMAN_SKIP=()
+  fi
+
+  if [[ "${PACKAGES_PACMAN_GUI+x}" ]]; then
+    [ -z "${PACKAGES_PACMAN_GUI}" ] && PACKAGES_PACMAN_GUI=()
+  else
+    PACKAGES_PACMAN_GUI=("${DEFAULT_PACKAGES_PACMAN_GUI[@]}")
+  fi
+
+  if [[ "${PACKAGES_PACMAN_GUI_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_PACMAN_GUI_EXTRAS}" ] && PACKAGES_PACMAN_GUI_EXTRAS=()
+  else
+    PACKAGES_PACMAN_GUI_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_PACMAN_GUI_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_PACMAN_GUI_SKIP}" ] && PACKAGES_PACMAN_GUI_SKIP=()
+  else
+    PACKAGES_PACMAN_GUI_SKIP=()
+  fi
+
+  if [[ "${PACKAGES_AUR+x}" ]]; then
+    [ -z "${PACKAGES_AUR}" ] && PACKAGES_AUR=()
+  else
+    PACKAGES_AUR=()
+  fi
+
+  if [[ "${PACKAGES_AUR_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_AUR_EXTRAS}" ] && PACKAGES_AUR_EXTRAS=()
+  else
+    PACKAGES_AUR_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_AUR_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_AUR_SKIP}" ] && PACKAGES_AUR_SKIP=()
+  else
+    PACKAGES_AUR_SKIP=()
+  fi
+
+  if [[ "${PACKAGES_AUR_GUI+x}" ]]; then
+    [ -z "${PACKAGES_AUR_GUI}" ] && PACKAGES_AUR_GUI=()
+  else
+    PACKAGES_AUR_GUI=("${DEFAULT_PACKAGES_AUR_GUI[@]}")
+  fi
+
+  if [[ "${PACKAGES_AUR_GUI_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_AUR_GUI_EXTRAS}" ] && PACKAGES_AUR_GUI_EXTRAS=()
+  else
+    PACKAGES_AUR_GUI_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_AUR_GUI_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_AUR_GUI_SKIP}" ] && PACKAGES_AUR_GUI_SKIP=()
+  else
+    PACKAGES_AUR_GUI_SKIP=()
+  fi
+
+  if [[ "${PACKAGES_APT+x}" ]]; then
+    [ -z "${PACKAGES_APT}" ] && PACKAGES_APT=()
+  else
+    PACKAGES_APT=("${DEFAULT_PACKAGES_APT[@]}")
+  fi
+
+  if [[ "${PACKAGES_APT_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_APT_EXTRAS}" ] && PACKAGES_APT_EXTRAS=()
+  else
+    PACKAGES_APT_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_APT_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_APT_SKIP}" ] && PACKAGES_APT_SKIP=()
+  else
+    PACKAGES_APT_SKIP=()
+  fi
+
+  if [[ "${PACKAGES_BREW+x}" ]]; then
+    [ -z "${PACKAGES_BREW}" ] && PACKAGES_BREW=()
+  else
+    PACKAGES_BREW=("${DEFAULT_PACKAGES_BREW[@]}")
+  fi
+
+  if [[ "${PACKAGES_BREW_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_BREW_EXTRAS}" ] && PACKAGES_BREW_EXTRAS=()
+  else
+    PACKAGES_BREW_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_BREW_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_BREW_SKIP}" ] && PACKAGES_BREW_SKIP=()
+  else
+    PACKAGES_BREW_SKIP=()
+  fi
+
+  if [[ "${PACKAGES_BREW_CASK+x}" ]]; then
+    [ -z "${PACKAGES_BREW_CASK}" ] && PACKAGES_BREW_CASK=()
+  else
+    PACKAGES_BREW_CASK=("${DEFAULT_PACKAGES_BREW_CASK[@]}")
+  fi
+
+  if [[ "${PACKAGES_BREW_CASK_EXTRAS+x}" ]]; then
+    [ -z "${PACKAGES_BREW_CASK_EXTRAS}" ] && PACKAGES_BREW_CASK_EXTRAS=()
+  else
+    PACKAGES_BREW_CASK_EXTRAS=()
+  fi
+
+  if [[ "${PACKAGES_BREW_CASK_SKIP+x}" ]]; then
+    [ -z "${PACKAGES_BREW_CASK_SKIP}" ] && PACKAGES_BREW_CASK_SKIP=()
+  else
+    PACKAGES_BREW_CASK_SKIP=()
+  fi
+
+  if [[ "${MISE_ARCH+x}" ]]; then
+    [ -z "${MISE_ARCH}" ] && MISE_ARCH=()
+  else
+    MISE_ARCH=("${DEFAULT_MISE_ARCH[@]}")
+  fi
+
+  if [[ "${MISE_ARCH_EXTRAS+x}" ]]; then
+    [ -z "${MISE_ARCH_EXTRAS}" ] && MISE_ARCH_EXTRAS=()
+  else
+    MISE_ARCH_EXTRAS=()
+  fi
+
+  if [[ "${MISE_ARCH_SKIP+x}" ]]; then
+    [ -z "${MISE_ARCH_SKIP}" ] && MISE_ARCH_SKIP=()
+  else
+    MISE_ARCH_SKIP=()
+  fi
+
+  if [[ "${MISE_DEBIAN+x}" ]]; then
+    [ -z "${MISE_DEBIAN}" ] && MISE_DEBIAN=()
+  else
+    MISE_DEBIAN=("${DEFAULT_MISE_DEBIAN[@]}")
+  fi
+
+  if [[ "${MISE_DEBIAN_EXTRAS+x}" ]]; then
+    [ -z "${MISE_DEBIAN_EXTRAS}" ] && MISE_DEBIAN_EXTRAS=()
+  else
+    MISE_DEBIAN_EXTRAS=()
+  fi
+
+  if [[ "${MISE_DEBIAN_SKIP+x}" ]]; then
+    [ -z "${MISE_DEBIAN_SKIP}" ] && MISE_DEBIAN_SKIP=()
+  else
+    MISE_DEBIAN_SKIP=()
+  fi
+
+  if [[ "${MISE_DARWIN+x}" ]]; then
+    [ -z "${MISE_DARWIN}" ] && MISE_DARWIN=()
+  else
+    MISE_DARWIN=("${DEFAULT_MISE_DARWIN[@]}")
+  fi
+
+  if [[ "${MISE_DARWIN_EXTRAS+x}" ]]; then
+    [ -z "${MISE_DARWIN_EXTRAS}" ] && MISE_DARWIN_EXTRAS=()
+  else
+    MISE_DARWIN_EXTRAS=()
+  fi
+
+  if [[ "${MISE_DARWIN_SKIP+x}" ]]; then
+    [ -z "${MISE_DARWIN_SKIP}" ] && MISE_DARWIN_SKIP=()
+  else
+    MISE_DARWIN_SKIP=()
+  fi
+
+  if [[ ! "${MISE_LANGUAGES+x}" ]]; then
+    unset MISE_LANGUAGES
+    declare -n MISE_LANGUAGES=DEFAULT_MISE_LANGUAGES
+  fi
+
+  if [[ ! "${MISE_LANGUAGES_EXTRAS+x}" ]]; then
+    declare -A MISE_LANGUAGES_EXTRAS
+  fi
+
+  if [[ "${SCRIPTS_INSTALL+x}" ]]; then
+    [ -z "${SCRIPTS_INSTALL}" ] && SCRIPTS_INSTALL=()
+  else
+    SCRIPTS_INSTALL=("${DEFAULT_SCRIPTS_INSTALL[@]}")
+  fi
+
+  if [[ "${SCRIPTS_INSTALL_EXTRAS+x}" ]]; then
+    [ -z "${SCRIPTS_INSTALL_EXTRAS}" ] && SCRIPTS_INSTALL_EXTRAS=()
+  else
+    SCRIPTS_INSTALL_EXTRAS=()
+  fi
+
+  if [[ "${SCRIPTS_INSTALL_SKIP+x}" ]]; then
+    [ -z "${SCRIPTS_INSTALL_SKIP}" ] && SCRIPTS_INSTALL_SKIP=()
+  else
+    SCRIPTS_INSTALL_SKIP=()
+  fi
+
+  if [[ "${CONFIG_INSTALL+x}" ]]; then
+    [ -z "${CONFIG_INSTALL}" ] && CONFIG_INSTALL=()
+  else
+    CONFIG_INSTALL=("${DEFAULT_CONFIG_INSTALL[@]}")
+  fi
+
+  if [[ "${CONFIG_INSTALL_EXTRAS+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_EXTRAS}" ] && CONFIG_INSTALL_EXTRAS=()
+  else
+    CONFIG_INSTALL_EXTRAS=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_SKIP+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_SKIP}" ] && CONFIG_INSTALL_SKIP=()
+  else
+    CONFIG_INSTALL_SKIP=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_GUI_LINUX+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_GUI_LINUX}" ] && CONFIG_INSTALL_GUI_LINUX=()
+  else
+    CONFIG_INSTALL_GUI_LINUX=("${DEFAULT_CONFIG_INSTALL_GUI_LINUX[@]}")
+  fi
+
+  if [[ "${CONFIG_INSTALL_GUI_LINUX_EXTRAS+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_GUI_LINUX_EXTRAS}" ] && CONFIG_INSTALL_GUI_LINUX_EXTRAS=()
+  else
+    CONFIG_INSTALL_GUI_LINUX_EXTRAS=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_GUI_LINUX_SKIP+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_GUI_LINUX_SKIP}" ] && CONFIG_INSTALL_GUI_LINUX_SKIP=()
+  else
+    CONFIG_INSTALL_GUI_LINUX_SKIP=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_ARCH+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_ARCH}" ] && CONFIG_INSTALL_ARCH=()
+  else
+    CONFIG_INSTALL_ARCH=("${DEFAULT_CONFIG_INSTALL_ARCH[@]}")
+  fi
+
+  if [[ "${CONFIG_INSTALL_ARCH_EXTRAS+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_ARCH_EXTRAS}" ] && CONFIG_INSTALL_ARCH_EXTRAS=()
+  else
+    CONFIG_INSTALL_ARCH_EXTRAS=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_ARCH_SKIP+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_ARCH_SKIP}" ] && CONFIG_INSTALL_ARCH_SKIP=()
+  else
+    CONFIG_INSTALL_ARCH_SKIP=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_WSL+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_WSL}" ] && CONFIG_INSTALL_WSL=()
+  else
+    CONFIG_INSTALL_WSL=("${DEFAULT_CONFIG_INSTALL_WSL[@]}")
+  fi
+
+  if [[ "${CONFIG_INSTALL_WSL_EXTRAS+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_WSL_EXTRAS}" ] && CONFIG_INSTALL_WSL_EXTRAS=()
+  else
+    CONFIG_INSTALL_WSL_EXTRAS=()
+  fi
+
+  if [[ "${CONFIG_INSTALL_WSL_SKIP+x}" ]]; then
+    [ -z "${CONFIG_INSTALL_WSL_SKIP}" ] && CONFIG_INSTALL_WSL_SKIP=()
+  else
+    CONFIG_INSTALL_WSL_SKIP=()
+  fi
+
+  if [[ ! "${SUDOERS_ENTRIES+x}" ]]; then
+    unset SUDOERS_ENTRIES
+    declare -n SUDOERS_ENTRIES=DEFAULT_SUDOERS_ENTRIES
+  fi
+
+  if [[ ! "${SUDOERS_ENTRIES_EXTRAS+x}" ]]; then
+    declare -A SUDOERS_ENTRIES_EXTRAS
+  fi
+
+  if [[ ! "${UDEV_RULES+x}" ]]; then
+    unset UDEV_RULES
+    declare -n UDEV_RULES=DEFAULT_UDEV_RULES
+  fi
+
+  if [[ ! "${UDEV_RULES_EXTRAS+x}" ]]; then
+    declare -A UDEV_RULES_EXTRAS
+  fi
+
+  if [[ "${SYSTEMD_ENABLED_SERVICES+x}" ]]; then
+    [ -z "${SYSTEMD_ENABLED_SERVICES}" ] && SYSTEMD_ENABLED_SERVICES=()
+  else
+    SYSTEMD_ENABLED_SERVICES=("${DEFAULT_SYSTEMD_ENABLED_SERVICES[@]}")
+  fi
+
+  if [[ "${SYSTEMD_ENABLED_SERVICES_EXTRAS+x}" ]]; then
+    [ -z "${SYSTEMD_ENABLED_SERVICES_EXTRAS}" ] && SYSTEMD_ENABLED_SERVICES_EXTRAS=()
+  else
+    SYSTEMD_ENABLED_SERVICES_EXTRAS=()
+  fi
+fi
+
+# -----------------------------------------------------------------------------
+# Helper functions
+# -----------------------------------------------------------------------------
+
+_curl() {
+  # We can't depend on this being on the system path yet.
+  "${DOTFRIEDRICE_PATH}/.local/bin/rcurl" "${@}"
+}
+
+_package_install() {
+  local manager="${1}"
+
+  shift
+
+  local packages=("${@}")
+
+  ((${#packages[@]} == 0)) && return
+
+  local -A confirm_map=(
+    ["pacman"]="--noconfirm"
+    ["yay"]="--noconfirm --answerdiff None --answerclean None"
+    ["apt"]="--yes"
+  )
+
+  local -a confirm_flag=()
+  if [[ "${PACKAGES_AUTO_CONFIRM}" == "1" && -v confirm_map["${manager}"] ]]; then
+    read -ra confirm_flag <<<"${confirm_map["${manager}"]}"
+  fi
+
+  case "${manager}" in
+  pacman)
+    if [ "${PACKAGES_AUTO_CONFIRM}" != "1" ]; then
+      printf "\n:: Arch news\n\n"
+      yay -Pwwq || true
+      cat <<EOF
+
+---
+
+View the official Arch news site: https://archlinux.org/news/
+
+EOF
+    fi
+
+    sudo pacman -Syu "${confirm_flag[@]}" --needed "${packages[@]}"
+    ;;
+  yay)
+    yay -S "${confirm_flag[@]}" --needed "${packages[@]}"
+    ;;
+  apt)
+    sudo apt-get update && sudo apt-get install "${confirm_flag[@]}" --no-install-recommends "${packages[@]}"
+    ;;
+  brew)
+    brew install "${packages[@]}"
+    ;;
+  brew-cask)
+    brew install --cask "${packages[@]}"
+    ;;
+  mise)
+    mise use --global "${packages[@]}"
+    ;;
+  esac
+}
+
+_install_packages_arch() {
+  # Ensure GUI packages get skipped unless GUI is enabled.
+  if [ "${GUI_ENABLED}" != "1" ]; then
+    PACKAGES_PACMAN_GUI=()
+    PACKAGES_PACMAN_GUI_EXTRAS=()
+    PACKAGES_PACMAN_GUI_SKIP=()
+    PACKAGES_AUR_GUI=()
+    PACKAGES_AUR_GUI_EXTRAS=()
+    PACKAGES_AUR_GUI_SKIP=()
+  fi
+
+  # Ensure multilib is disabled since we'll enable it with an include file,
+  # on vanilla Arch it's disabled but other variants might have it enabled.
+  local etc_pacman_conf_path="/etc/pacman.conf"
+  if grep -q "^\[multilib\]" "${etc_pacman_conf_path}"; then
+    sudo sed -i "/^\[multilib\]/,+1 s/^/#/" "${etc_pacman_conf_path}"
+  fi
+
+  # This isn't configurable because it has certain settings that are necessary
+  # for DFR to work, such as installing 32 bit packages for GPU drivers.
+  sudo ln -fns "${DOTFRIEDRICE_PATH}/etc/pacman.d/01-options.conf" /etc/pacman.d/01-options.conf
+
+  # Ensure the include file line always exists.
+  if ! grep -q "Include = /etc/pacman\.d/\*\.conf" "${etc_pacman_conf_path}"; then
+    printf "\nInclude = /etc/pacman.d/*.conf\n" | sudo tee --append "${etc_pacman_conf_path}" 1>/dev/null
+  fi
+
+  # Install Arch packages.
+  _package_install pacman "${PACKAGES_PACMAN[@]}" "${PACKAGES_PACMAN_EXTRAS[@]}" "${PACKAGES_PACMAN_GUI[@]}" "${PACKAGES_PACMAN_GUI_EXTRAS[@]}"
+
+  # Install Yay (AUR) if needed.
+  local yay_local_version=
+  yay_local_version="$(yay --version 2>/dev/null | cut -d " " -f 2 || true)"
+
+  local yay_latest_version=
+  yay_latest_version="$(git ls-remote --tags https://github.com/Jguer/yay.git |
+    grep -Eo "v?[0-9]+(\.[0-9]+){1,2}$" |
+    sort --version-sort | tail -n 1)"
+
+  if [ "${yay_local_version}" != "${yay_latest_version}" ]; then
+    local yay_download_path="/tmp/yay-install"
+    rm -rf "${yay_download_path}"
+    git clone https://aur.archlinux.org/yay-bin.git "${yay_download_path}"
+    cd "${yay_download_path}" && makepkg --syncdeps --install --noconfirm && cd -
+    rm -rf "${yay_download_path}"
+  fi
+
+  # Install AUR packages.
+  _package_install yay "${PACKAGES_AUR[@]}" "${PACKAGES_AUR_EXTRAS[@]}" "${PACKAGES_AUR_GUI[@]}" "${PACKAGES_AUR_GUI_EXTRAS[@]}"
+
+  # Install Mise packages.
+  _package_install mise "${MISE_ARCH[@]}" "${MISE_ARCH_EXTRAS[@]}"
+
+  # Install packages manually since they don't exist elsewhere.
+
+  # GIMP plugin: GEGL effects.
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    local gegl_plugins_path="${XDG_DATA_HOME}/gegl-0.4/plug-ins"
+    local gegl_zip_path="/tmp/gegl_effectd.zip"
+
+    if [ ! -f "${gegl_plugins_path}/gegleffectspending.so" ]; then
+      echo
+      rm -rf "${gegl_zip_path}"
+      _curl "https://github.com/LinuxBeaver/Gimp_Layer_Effects_Text_Styler_Plugin_GEGL_Effects/releases/download/Continual_July22_2023/gegl_effects_linux_binaries_gegl_plugin.zip" -o "${gegl_zip_path}"
+      mkdir -p "${gegl_plugins_path}"
+      unzip "${gegl_zip_path}" -d "${gegl_plugins_path}"
+      rm -rf "${gegl_zip_path}"
+    fi
+  fi
+}
+
+_install_packages_debian() {
+  # Install APT packages.
+  _package_install apt "${PACKAGES_APT[@]}" "${PACKAGES_APT_EXTRAS[@]}"
+
+  # Install Mise.
+  sudo install -dm 755 /etc/apt/keyrings
+  _curl https://mise.jdx.dev/gpg-key.pub | gpg --dearmor | sudo tee /etc/apt/keyrings/mise-archive-keyring.gpg 1>/dev/null
+  echo "deb [signed-by=/etc/apt/keyrings/mise-archive-keyring.gpg arch=amd64] https://mise.jdx.dev/deb stable main" | sudo tee /etc/apt/sources.list.d/mise.list
+  sudo apt-get update && sudo apt-get install --yes --no-install-recommends mise
+
+  # Install Mise packages.
+  _package_install mise "${MISE_DEBIAN[@]}" "${MISE_DEBIAN_EXTRAS[@]}"
+}
+
+_install_packages_macos() {
+  local prefix="/opt/homebrew"
+  [[ "${CPU_ARCH}" == "x86_64" ]] && prefix="/usr/local"
+
+  # Ensure brew's paths are available for this script.
+  eval "$(${prefix}/bin/brew shellenv)"
+
+  # This gets written to your zprofile later but let's set it here for this shell.
+  export HOMEBREW_NO_ANALYTICS="1"
+
+  # Install Brew packages.
+  _package_install brew "${PACKAGES_BREW[@]}" "${PACKAGES_BREW_EXTRAS[@]}"
+  _package_install brew-cask "${PACKAGES_BREW_CASK[@]}" "${PACKAGES_BREW_CASK_EXTRAS[@]}"
+
+  # Install Mise packages.
+  _package_install mise "${MISE_DARWIN[@]}" "${MISE_DARWIN_EXTRAS[@]}"
+}
+
+_package_display() {
+  local heading="${1}"
+
+  shift
+
+  local packages=("${@}")
+
+  printf "\n%b%s:%b\n" "${C_BLUE}" "${heading}" "${C_RESET}"
+
+  # Let's show something so it doesn't look like it was blindly skipped.
+  if ((${#packages[@]} == 0)); then
+    _skipping "No packages defined" "  - "
+    return
+  fi
+
+  for item in "${packages[@]}"; do
+    echo "  - ${item}"
+  done
+}
+
+_skip_packages() {
+  # -n creates a reference by name to the variable passed in (allows optional mutation).
+  local -n packages_default="${1}"
+  local -n packages_skip="${2}"
+  local packages_filtered=()
+
+  declare -A packages_skip_map
+
+  for item in "${packages_skip[@]}"; do
+    packages_skip_map["${item}"]=1
+  done
+
+  for item in "${packages_default[@]}"; do
+    # Avoid adding skipped packages to the new filtered packages.
+    if [[ -z "${packages_skip_map[${item}]+x}" ]]; then
+      packages_filtered+=("${item}")
+    fi
+  done
+
+  packages_default=("${packages_filtered[@]}")
+}
+
+_display_packages() {
+  if [ "${OS_TYPE}" == "linux" ]; then
+    if [ "${OS_DISTRO}" == "arch" ]; then
+      _package_display "Pacman (default)" "${PACKAGES_PACMAN[@]}"
+      _package_display "Pacman (extras)" "${PACKAGES_PACMAN_EXTRAS[@]}"
+      [ "${GUI_ENABLED}" == "1" ] && _package_display "Pacman GUI (default)" "${PACKAGES_PACMAN_GUI[@]}"
+      [ "${GUI_ENABLED}" == "1" ] && _package_display "Pacman GUI (extras)" "${PACKAGES_PACMAN_GUI_EXTRAS[@]}"
+      _package_display "AUR (default)" "${PACKAGES_AUR[@]}"
+      _package_display "AUR (extras)" "${PACKAGES_AUR_EXTRAS[@]}"
+      [ "${GUI_ENABLED}" == "1" ] && _package_display "AUR GUI (default)" "${PACKAGES_AUR_GUI[@]}"
+      [ "${GUI_ENABLED}" == "1" ] && _package_display "AUR GUI (extras)" "${PACKAGES_AUR_GUI_EXTRAS[@]}"
+      _package_display "Mise (default)" "${MISE_ARCH[@]}"
+      _package_display "Mise (extras)" "${MISE_ARCH_EXTRAS[@]}"
+
+    elif [ "${OS_DISTRO}" == "debian" ]; then
+      _package_display "APT (default)" "${PACKAGES_APT[@]}"
+      _package_display "APT (extras)" "${PACKAGES_APT_EXTRAS[@]}"
+      _package_display "Mise (default)" "${MISE_DEBIAN[@]}"
+      _package_display "Mise (extras)" "${MISE_DEBIAN_EXTRAS[@]}"
+    fi
+  else
+    _package_display "Brew (default)" "${PACKAGES_BREW[@]}"
+    _package_display "Brew (extras)" "${PACKAGES_BREW_EXTRAS[@]}"
+    _package_display "Brew Cask (default)" "${PACKAGES_BREW_CASK[@]}"
+    _package_display "Brew Cask (extras)" "${PACKAGES_BREW_CASK_EXTRAS[@]}"
+    _package_display "Mise (default)" "${MISE_DARWIN[@]}"
+    _package_display "Mise (extras)" "${MISE_DARWIN_EXTRAS[@]}"
+  fi
+}
+
+_skip_install_configs() {
+  local -n install_configs_default="${1}"
+  local -n install_configs_skip="${2}"
+  local install_configs_filtered=()
+
+  declare -A install_configs_skip_map
+
+  for item in "${install_configs_skip[@]}"; do
+    install_configs_skip_map["${item}"]=1
+  done
+
+  for item in "${install_configs_default[@]}"; do
+    if [[ -z "${install_configs_skip_map[${item}]+x}" ]]; then
+      install_configs_filtered+=("${item}")
+    fi
+  done
+
+  install_configs_default=("${install_configs_filtered[@]}")
+}
+
+_config_install() {
+  local str_find="${1:-}"
+  local str_replace="${2:-}"
+
+  # This is a huge hack to detect if the first 2 args being passed in are
+  # strings to do a template-like replacement. It can be refactored if the
+  # use case ever changes.
+  #
+  # Basically this detects if %WindowsUser is passed in to chop out the first
+  # 2 arguments for the string replacement so they are not commands.
+  if [[ "${str_find}" == "%"* ]]; then
+    shift 2
+  else
+    str_find=""
+    str_replace=""
+  fi
+
+  local commands=("${@}")
+
+  ((${#commands[@]} == 0)) && return
+
+  for item in "${commands[@]}"; do
+    # A special rule to avoid breaking DNS in WSL 2.
+    if [[ "${OS_IN_WSL}" == "1" && "${OS_DISTRO}" = "arch" ]]; then
+      [[ "${item}" == *"stub-resolv.conf"* ]] && continue
+    fi
+
+    eval "${item//${str_find}/${str_replace}}"
+  done
+}
+
+_config_install_display() {
+  local heading="${1}"
+  local str_find="${2:-}"
+  local str_replace="${3:-}"
+
+  if [[ "${str_find}" == "%"* ]]; then
+    shift 3
+  else
+    str_find=""
+    str_replace=""
+    shift
+  fi
+
+  local commands=("${@}")
+
+  printf "\n%b%s:%b\n" "${C_BLUE}" "${heading}" "${C_RESET}"
+
+  # Let's show something so it doesn't look like it was blindly skipped.
+  if ((${#commands[@]} == 0)); then
+    _skipping "No config install commands defined" "  - "
+    return
+  fi
+
+  local private_warning_count=0
+
+  for item in "${commands[@]}"; do
+    # Swap out placeholders like %WindowsUser% or any others that exist.
+    local expanded_item="${item//${str_find}/${str_replace}}"
+
+    # Perform shell expansion for each item such as variables, ~, * and more.
+    # We want these paths to be fully evaluated. This only evals the paths.
+    eval "set -- ${expanded_item}"
+
+    # The destination will always be the last item in the list so store it.
+    local destination="${*: -1}"
+    local sources=()
+
+    # Use reduction to build up a list of sources. If the path exists and it's
+    # not the destination then we know it's not a command or flag.
+    for arg in "${@}"; do
+      [[ "${arg}" != "${destination}" && -e "${arg}" ]] && sources+=("${arg}")
+    done
+
+    for source in "${sources[@]}"; do
+      # Skip paths that might produce false warnings like system paths, or
+      # anything users might put into the config variables that are custom.
+      [[ "${source}" != *"${DOTFRIEDRICE_PATH}"* ]] && continue
+
+      local target_path="${destination}"
+
+      # If a star is used, it's pretty much guaranteed to be in the source,
+      # this handles source paths like bin/* or applications/* by looking
+      # into these directories for each file.
+      if [[ "${expanded_item}" == *"*"* ]]; then
+        target_path="${destination%/}/${source##*/}"
+      fi
+
+      # If target is a real file it will be empty. We're avoiding realpath -m
+      # since -m doesn't work on macOS.
+      local target
+      target="$(readlink "${target_path}" 2>/dev/null || true)"
+
+      # We're only interested in paths that exist so skip invalid paths.
+      [[ ! -e "${target_path}" && ! -L "${target_path}" ]] && continue
+
+      # We're only interested in real non-symlinked files being overwritten in
+      # cases where a star (glob) is used.
+      [[ "${expanded_item}" == *"*"* && -d "${target_path}" && ! -L "${target_path}" ]] && continue
+
+      # If the target doesn't contain our path then we know it's not managed by
+      # DotFriedRice which is grounds for a warning.
+      if [[ "${target}" != *"${DOTFRIEDRICE_PATH}"* ]]; then
+        ((private_warning_count += 1))
+        ((warning_count += 1))
+
+        _warning "'${target_path}' is not managed by DotFriedRice" "  - "
+      fi
+    done
+
+    # A special rule to avoid breaking DNS in WSL 2.
+    if [[ "${OS_IN_WSL}" == "1" && "${OS_DISTRO}" = "arch" ]]; then
+      [[ "${item}" == *"stub-resolv.conf"* ]] && continue
+    fi
+  done
+
+  if ((private_warning_count == 0)); then
+    echo "  - All paths are managed by DotFriedRice and are safe to overwrite"
+  fi
+}
+
+_theme_download() {
+  local theme_name="${1}"
+  local url="${2}"
+  local internal_directory_name="${3}"
+
+  local zip_file_name=
+  zip_file_name="$(basename "${url}" .zip)"
+
+  local zip_path="/tmp/${theme_name}.zip"
+  local theme_path="${XDG_DATA_HOME}/themes/${theme_name}"
+
+  if [ -d "${theme_path}" ]; then
+    _skipping "'${theme_name}' already installed, delete it to reinstall or update"
+  else
+    rm -rf "${zip_path}" "/tmp/${zip_file_name}"
+    _curl "${url}" -o "${zip_path}"
+    unzip -q "${zip_path}" -d "/tmp"
+    mv "/tmp/${zip_file_name}/${internal_directory_name}" "${theme_path}"
+    rm -rf "${zip_path}" "/tmp/${zip_file_name}"
+
+    echo "'${theme_name}' has been installed"
+  fi
+}
+
+_file_changed() {
+  local a="${1}"
+  local b="${2}"
+
+  ! sudo [ -f "${b}" ] && return 0
+
+  # Quickly check a string or file against another file for equality.
+  { [ -f "${a}" ] && cat "${a}" || echo "${a}"; } | sudo cmp -s - "${b}" || return 0
+
+  return 1
+}
+
+# -----------------------------------------------------------------------------
+# Main functions
+# -----------------------------------------------------------------------------
+
+verify_dotfriedrice_path() {
+  _info "VERIFY DOTFRIEDRICE PATH"
+
+  if [ ! -d "${DOTFRIEDRICE_PATH}" ]; then
+    _error "Current directory is invalid or was deleted, please run: cd ${DOTFRIEDRICE_PATH}, aborting!"
+  fi
+
+  # A user moved DotFriedRice, so let's maybe adjust their symlinks.
+  if [[ "${DOTFRIEDRICE_FIRST_RUN}" != "1" && "${DOTFRIEDRICE_PATH}" != "${DOTFRIEDRICE_PATH_CONFIGURED}" ]]; then
+    cat <<EOF
+${C_MAGENTA}It looks like you moved your DotFriedRice directory:${C_RESET}
+
+${C_WHITE}# Determined by this script when you ran it.${C_RESET}
+DOTFRIEDRICE_PATH="${DOTFRIEDRICE_PATH}"
+
+${C_WHITE}# Found in '${XDG_CONFIG_HOME}/zsh/.zprofile.local' due to
+# DotFriedRice writing this value out for you automatically.${C_RESET}
+DOTFRIEDRICE_PATH_CONFIGURED="${DOTFRIEDRICE_PATH_CONFIGURED}"
+
+Since your config files are symlinked to the 2nd value they will all be broken.
+This is no problem and we can fix this right now in an automated way.
+
+${C_YELLOW}Do you want '${DOTFRIEDRICE_PATH}' to be your new DotFriedRice path?
+
+1) Yes, have this script automatically update your symlinks now
+2) No, this script will quit and you'll go back to the original path or update them manually${C_RESET}
+EOF
+
+    while true; do
+      printf "\nWhich option number would you like to pick? "
+      read -r option
+
+      case "${option}" in
+      1)
+        break
+        ;;
+      2)
+        exit
+        ;;
+      *) _error "'${option}' isn't a valid choice, pick 1 or 2" "" ;;
+      esac
+    done
+
+    local zprofile_path="${DOTFRIEDRICE_PATH}/.config/zsh/.zprofile.local"
+    perl -pi -e "s|DOTFRIEDRICE_PATH=\".*\"|DOTFRIEDRICE_PATH=\"${DOTFRIEDRICE_PATH}\"|g" "${zprofile_path}"
+
+    install_configs 1
+  else
+    _skipping "'${DOTFRIEDRICE_PATH}' is valid and no adjustments were required"
+  fi
+}
+
+detect_and_prepare_gpu() {
+  _info "DETECT AND PREPARE GPU"
+
+  if [[ "${GUI_ENABLED}" != "1" || "${SKIP_SYSTEM_PACKAGES}" == "1" ]]; then
+    _skipping "Only runs when GUI_LINUX=1 is set with packages"
+    return
+  fi
+
+  local kernel_package=
+  case "${OS_KERNEL}" in
+  *cachyos-lts*)
+    kernel_package="linux-cachyos-lts-headers"
+    ;;
+  *cachyos*)
+    kernel_package="linux-cachyos-headers"
+    ;;
+  *arch*)
+    kernel_package="linux-headers"
+    ;;
+  *lts*)
+    kernel_package="linux-lts-headers"
+    ;;
+  *zen*)
+    kernel_package="linux-zen-headers"
+    ;;
+  *hardened*)
+    kernel_package="linux-hardened-headers"
+    ;;
+  *)
+    cat <<EOF
+
+'${OS_KERNEL}' Linux kernel was detected but this script doesn't automatically
+support it because it can't determine which linux-*-headers package to install.
+
+If you feel this is a bug please open an issue at: ${DOTFRIEDRICE_CLONE_URL}
+
+EOF
+    _error "Unsupported Linux Kernel detected, aborting!"
+    ;;
+  esac
+
+  local lspci_output=
+  lspci_output="$(lspci)"
+
+  local gpu_line=
+  gpu_line="$(grep --ignore-case -E "VGA|3D controller" <<<"${lspci_output}" | head -n 1 || true)"
+
+  [ -z "${gpu_line}" ] && _error "No GPU detected, aborting!"
+
+  echo "${gpu_line}"
+
+  _unsupported_gpu() {
+    local help_text="${1}"
+    local vendor="${2:-}"
+
+    [ -n "${vendor}" ] && vendor=" ${vendor}"
+
+    cat <<EOF
+
+${help_text}
+
+If you think it should work, please open an issue with the above device output.
+You can open an issue here: ${DOTFRIEDRICE_CLONE_URL}
+
+EOF
+
+    _error "Unsupported${vendor} GPU found, aborting!"
+  }
+
+  case "${gpu_line}" in
+  *NVIDIA*)
+    PACKAGES_PACMAN+=("${kernel_package}")
+
+    # Avoid recreating the file every time, if a user changes it manually then
+    # let's not clobber their changes.
+    if [ ! -f /etc/modprobe.d/nvidia.conf ]; then
+      # This is taken from: https://wiki.archlinux.org/title/NVIDIA
+      echo "options nvidia-drm modeset=1" | sudo tee /etc/modprobe.d/nvidia.conf >/dev/null
+    fi
+
+    # Without this, niri takes ~1 GB of GPU memory on boot. After this patch
+    # on my machine it only uses about 60 MB.
+    # This is taken from: https://github.com/niri-wm/niri/wiki/Nvidia
+    if [ ! -f /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json ]; then
+      sudo mkdir -p /etc/nvidia/nvidia-application-profiles-rc.d
+      cat <<EOF | sudo tee /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json >/dev/null
+{
+    "rules": [
+        {
+            "pattern": {
+                "feature": "procname",
+                "matches": "niri"
+            },
+            "profile": "Limit Free Buffer Pool On Wayland Compositors"
+        }
+    ],
+    "profiles": [
+        {
+            "name": "Limit Free Buffer Pool On Wayland Compositors",
+            "settings": [
+                {
+                    "key": "GLVidHeapReuseRatio",
+                    "value": 0
+                }
+            ]
+        }
+    ]
+}
+EOF
+    fi
+
+    # Choose driver based on generation.
+    case "${gpu_line}" in
+    *RTX\ [2-9][0-9]* | *GTX\ 16*)
+      PACKAGES_PACMAN+=("nvidia-open-dkms" "nvidia-utils" "lib32-nvidia-utils")
+      ;;
+    *GTX\ [7-9]* | *GTX\ 10*)
+      PACKAGES_AUR+=("nvidia-580xx-dkms" "nvidia-580xx-utils" "lib32-nvidia-580xx-utils")
+      ;;
+    *)
+      _unsupported_gpu "See if your GPU is listed here: https://wiki.archlinux.org/title/NVIDIA" "NVIDIA"
+      ;;
+    esac
+    ;;
+  *AMD*)
+    # AMD drivers are handled automatically by the Linux kernel but let's get
+    # the Vulkan drivers so Steam and gaming works. amdgpu_top is for monitoring.
+    PACKAGES_PACMAN+=("vulkan-radeon" "lib32-vulkan-radeon" "amdgpu_top")
+    ;;
+  *Intel*)
+    # This is for monitoring.
+    PACKAGES_PACMAN+=("intel-gpu-tools")
+
+    # Choose driver based on generation.
+    case "${gpu_line}" in
+    *HD\ Graphics* | *Iris* | *Xe*)
+      PACKAGES_PACMAN+=("intel-media-driver")
+      ;;
+    *2nd\ Gen* | *3rd\ Gen* | *GMA*)
+      PACKAGES_PACMAN+=("libva-intel-driver")
+      ;;
+    *)
+      _unsupported_gpu "See if your GPU is listed here: https://wiki.archlinux.org/title/Intel_graphics" "Intel"
+      ;;
+    esac
+    ;;
+  *Virtio* | *QXL*)
+    # The kernel already has drivers for these VM devices.
+    :
+    ;;
+  *)
+    grep --ignore-case "VGA" <<<"${lspci_output}"
+    _unsupported_gpu "Most variants of NVIDIA, AMD and Intel GPUs should all be supported." ""
+    ;;
+  esac
+}
+
+detect_and_prepare_network() {
+  _info "DETECT AND PREPARE NETWORK"
+
+  if [[ "${GUI_ENABLED}" != "1" || "${SKIP_SYSTEM_PACKAGES}" == "1" ]]; then
+    _skipping "Only runs when GUI_LINUX=1 is set with packages"
+
+    return
+  fi
+
+  if compgen -G "/sys/class/net/*/wireless" 1>/dev/null; then
+    PACKAGES_PACMAN+=("impala" "iwd")
+    SYSTEMD_ENABLED_SERVICES+=("iwd.service")
+
+    echo "Wi-Fi adapter found, iwd + impala packages will be installed"
+  else
+    _skipping "Ethernet adapter found, no preparation is required"
+  fi
+}
+
+detect_and_prepare_bluetooth() {
+  _info "DETECT AND PREPARE BLUETOOTH"
+
+  if [[ "${GUI_ENABLED}" != "1" || "${SKIP_SYSTEM_PACKAGES}" == "1" ]]; then
+    _skipping "Only runs when GUI_LINUX=1 is set with packages"
+    return
+  fi
+
+  if [ -d "/sys/class/bluetooth" ]; then
+    PACKAGES_PACMAN+=("bluetui" "bluez")
+    SYSTEMD_ENABLED_SERVICES+=("bluetooth.service")
+
+    echo "Compatible adapter found, bluez + bluetui packages will be installed"
+  else
+    _skipping "No Bluetooth adapter was found"
+  fi
+}
+
+update_dotfriedrice() {
+  _info "UPDATE DOTFRIEDRICE"
+
+  if [ "${DOTFRIEDRICE_FIRST_RUN}" == "1" ]; then
+    _skipping "This is the first time you've run this script"
+    return
+  fi
+
+  if [[ "${PULL}" != "1" && "${PULL_UPDATE}" != "1" ]]; then
+    _skipping "Rerun with pull or update to get the latest changes"
+    return
+  fi
+
+  # This feels like a good default because it lets you check a branch out
+  # locally and potentially merge into that without needing to change anything.
+  local local_branch=
+  local_branch="$(git branch --show-current)"
+
+  # This is explained a bit further down.
+  local test_branch="${2:-}"
+
+  if [[ -z "${local_branch}" && -z "${test_branch}" ]]; then
+    _error "Are you in a detached state? Checkout a branch before pulling or updating, aborting!"
+  fi
+
+  # If a custom branch name was set, we're testing a branch which means
+  # we want both the remote + local branches to be the same to avoid merging
+  # into the currently checked out branch (likely master).
+  if [ -n "${test_branch}" ]; then
+    if ! git ls-remote --exit-code --heads origin "${test_branch}" 1>/dev/null; then
+      _error "Remote branch '${test_branch}' does not exist, aborting!"
+    fi
+
+    local_branch="${test_branch}"
+    DOTFRIEDRICE_BRANCH="${test_branch}"
+
+    git fetch --quiet origin "${DOTFRIEDRICE_BRANCH}"
+
+    # Create the branch locally if it doesn't exist. Quiet is skipped here
+    # because showing that a new branch was created seems useful.
+    if ! git show-ref --quiet --verify "refs/heads/${local_branch}"; then
+      git checkout -b "${local_branch}" "origin/${DOTFRIEDRICE_BRANCH}"
+    fi
+  else
+    # If there's no custom branch passed in, we only need to fetch.
+    git fetch --quiet origin "${DOTFRIEDRICE_BRANCH}"
+  fi
+
+  local new_commit_count=
+  new_commit_count="$(git rev-list "${local_branch}..origin/${DOTFRIEDRICE_BRANCH}" --count)"
+
+  if [ "${new_commit_count}" = "0" ]; then
+    _skipping "Local '${local_branch}' has the latest commits from remote '${DOTFRIEDRICE_BRANCH}'"
+  else
+    # Let's merge the latest updates into the local branch.
+    git checkout --quiet "${local_branch}"
+    git merge "origin/${DOTFRIEDRICE_BRANCH}"
+
+    # Insurance to always make sure an dotfriedrice-config exists.
+    cp -n "${DOTFRIEDRICE_PATH}/dotfriedrice-config.example" "${DOTFRIEDRICE_PATH}/dotfriedrice-config"
+
+    # Re-run this script because if an update happened, it's possible new
+    # configuration was introduced which means reading in their env vars.
+    exec "${0}" "${@}"
+  fi
+}
+
+compare_dotfriedrice_config() {
+  _info "COMPARE DOTFRIEDRICE CONFIG"
+
+  example_file="dotfriedrice-config.example"
+  real_file="dotfriedrice-config"
+
+  if [ "${example_file}" -nt "${real_file}" ]; then
+    DELTA_PAGER="cat" git diff --no-index dotfriedrice-config dotfriedrice-config.example
+
+    cat <<EOF
+
+---
+
+The above is a diff between your ${real_file} and the ${example_file}.
+Anything you see in green is in the updated ${example_file}.
+
+It's completely normal for you to see your custom changes here but the
+${example_file} file has a newer mtime (modified time) than your config
+which indicates it might have new updates for you to merge into your ${real_file}.
+
+This merge cannot be automated in a reasonable way so you'll want to eyeball it
+and copy over new lines, remove unused lines or update existing defaults.
+
+If you want to proceed anyways you can run: touch ${real_file}
+
+The above will update your config's mtime, but be warned this could allow the
+dotfriedrice script to run in unintended ways with missing configuration values.
+
+EOF
+
+    _error "There are potentially new updates to merge into your '${real_file}'"
+
+  else
+    _skipping "'${real_file}' is up to date"
+  fi
+}
+
+create_initial_dirs() {
+  mkdir -p \
+    "${HOME}/.local/bin" \
+    "${XDG_CACHE_HOME}/zsh" \
+    "${XDG_CONFIG_HOME}/bat" \
+    "${XDG_CONFIG_HOME}/btop/themes" \
+    "${XDG_CONFIG_HOME}/fastfetch" \
+    "${XDG_CONFIG_HOME}/fzf" \
+    "${XDG_CONFIG_HOME}/ghostty" \
+    "${XDG_CONFIG_HOME}/git" \
+    "${XDG_CONFIG_HOME}/gnupg" \
+    "${XDG_CONFIG_HOME}/tmux/plugins" \
+    "${XDG_CONFIG_HOME}/zsh" \
+    "${XDG_DATA_HOME}/fonts" \
+    "${XDG_STATE_HOME}/dotfriedrice"
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    mkdir -p \
+      "${XDG_CACHE_HOME}/mpd" \
+      "${XDG_CONFIG_HOME}/fontconfig" \
+      "${XDG_CONFIG_HOME}/gtk-3.0" \
+      "${XDG_CONFIG_HOME}/gtk-4.0" \
+      "${XDG_CONFIG_HOME}/hypr" \
+      "${XDG_CONFIG_HOME}/mako" \
+      "${XDG_CONFIG_HOME}/mpd" \
+      "${XDG_CONFIG_HOME}/niri" \
+      "${XDG_CONFIG_HOME}/rmpc" \
+      "${XDG_CONFIG_HOME}/satty" \
+      "${XDG_CONFIG_HOME}/swayidle" \
+      "${XDG_CONFIG_HOME}/swaylock" \
+      "${XDG_CONFIG_HOME}/tumbler" \
+      "${XDG_CONFIG_HOME}/uwsm" \
+      "${XDG_CONFIG_HOME}/walker/themes/base" \
+      "${XDG_CONFIG_HOME}/wallpaper" \
+      "${XDG_CONFIG_HOME}/waybar" \
+      "${XDG_CONFIG_HOME}/xarchiver" \
+      "${XDG_CONFIG_HOME}/zathura" \
+      "${XDG_DATA_HOME}/applications" \
+      "${XDG_DATA_HOME}/themes" \
+      "${XDG_DESKTOP_DIR}" \
+      "${XDG_DOCUMENTS_DIR}" \
+      "${XDG_DOWNLOAD_DIR}" \
+      "${XDG_MUSIC_DIR}/playlists" \
+      "${XDG_PICTURES_DIR}" \
+      "${XDG_PUBLICSHARE_DIR}" \
+      "${XDG_TEMPLATES_DIR}" \
+      "${XDG_VIDEOS_DIR}"
+  fi
+}
+
+ask_for_name() {
+  _info "ASKING FOR YOUR NAME"
+
+  local name=
+
+  if [ -n "${YOUR_NAME}" ]; then
+    _skipping "'${YOUR_NAME}' was retrieved from your install config"
+    return 0
+  fi
+
+  if name="$(git config user.name)"; then
+    _skipping "'${name}' was retrieved from your git config"
+  else
+    while true; do
+      printf "What is your full name (ie. Dade Murphy)? "
+      read -r name
+
+      if [[ ${name} =~ [^[:space:]]+ ]]; then
+        break
+      else
+        _error "Please enter at least your first name\n" ""
+      fi
+    done
+  fi
+
+  YOUR_NAME="${name}"
+}
+
+ask_for_email() {
+  _info "ASKING FOR YOUR EMAIL"
+
+  local email=
+
+  if [ -n "${YOUR_EMAIL}" ]; then
+    _skipping "'${YOUR_EMAIL}' was retrieved from your install config"
+    return 0
+  fi
+
+  if email="$(git config user.email)"; then
+    _skipping "'${email}' was retrieved from your git config"
+  else
+    while true; do
+      printf "What is your email address (ie. zerocool@example.com)? "
+      read -r email
+
+      if [[ ${email} =~ .+@.+ ]]; then
+        break
+      else
+        _error "Please enter a valid email address\n" ""
+      fi
+    done
+  fi
+
+  YOUR_EMAIL="${email}"
+}
+
+install_programming_languages() {
+  _info "INSTALL PROGRAMMING LANGUAGES"
+
+  declare -A mise_languages
+
+  # Merge both arrays.
+  for key in "${!MISE_LANGUAGES[@]}"; do
+    mise_languages["${key}"]="${MISE_LANGUAGES[${key}]}"
+  done
+  for key in "${!MISE_LANGUAGES_EXTRAS[@]}"; do
+    mise_languages["${key}"]="${MISE_LANGUAGES_EXTRAS[${key}]}"
+  done
+
+  if ((${#mise_languages[@]} == 0)); then
+    _skipping "No languages set"
+    return
+  fi
+
+  for key in "${!mise_languages[@]}"; do
+    [[ "${key}" = "0" || -z "${mise_languages[${key}]}" ]] && continue
+
+    local mise_shim_path="${XDG_DATA_HOME}/mise/shims"
+
+    printf "\n%bInstalling %b:%b\n\n" "${C_BLUE}" "${mise_languages["${key}"]}" "${C_RESET}"
+    if command -v "${mise_shim_path}/${key}" 1>/dev/null; then
+      _skipping "Already installed, run 'mise upgrade ${key} --bump' to upgrade"
+    else
+      mise use --global "${mise_languages[${key}]}"
+    fi
+
+    # Also install Yarn for Node.
+    if [ "${key}" = "node" ]; then
+      if ! "${mise_shim_path}/yarn" --version >/dev/null 2>&1; then
+        "${mise_shim_path}/npm" install --unsafe-perm=true --allow-root --global yarn
+      fi
+    fi
+  done
+}
+
+install_configs() {
+  local auto_confirm="${1:-"${CONFIG_INSTALL_AUTO_CONFIRM}"}"
+
+  _info "INSTALL CONFIGS"
+
+  local warning_count=0
+
+  local config_install=()
+  local config_install_gui_linux=()
+  local config_install_arch=()
+  local config_install_wsl=()
+
+  _skip_install_configs "CONFIG_INSTALL" "CONFIG_INSTALL_SKIP"
+  _skip_install_configs "CONFIG_INSTALL_GUI_LINUX" "CONFIG_INSTALL_GUI_LINUX_SKIP"
+  _skip_install_configs "CONFIG_INSTALL_ARCH" "CONFIG_INSTALL_ARCH_SKIP"
+  _skip_install_configs "CONFIG_INSTALL_WSL" "CONFIG_INSTALL_WSL_SKIP"
+
+  ((${#CONFIG_INSTALL[@]} > 0)) && config_install+=("${CONFIG_INSTALL[@]}")
+  ((${#CONFIG_INSTALL_EXTRAS[@]} > 0)) && config_install+=("${CONFIG_INSTALL_EXTRAS[@]}")
+
+  ((${#CONFIG_INSTALL_GUI_LINUX[@]} > 0)) && config_install_gui_linux+=("${CONFIG_INSTALL_GUI_LINUX[@]}")
+  ((${#CONFIG_INSTALL_GUI_LINUX_EXTRAS[@]} > 0)) && config_install_gui_linux+=("${CONFIG_INSTALL_GUI_LINUX_EXTRAS[@]}")
+
+  ((${#CONFIG_INSTALL_ARCH[@]} > 0)) && config_install_arch+=("${CONFIG_INSTALL_ARCH[@]}")
+  ((${#CONFIG_INSTALL_ARCH_EXTRAS[@]} > 0)) && config_install_arch+=("${CONFIG_INSTALL_ARCH_EXTRAS[@]}")
+
+  ((${#CONFIG_INSTALL_WSL[@]} > 0)) && config_install_wsl+=("${CONFIG_INSTALL_WSL[@]}")
+  ((${#CONFIG_INSTALL_WSL_EXTRAS[@]} > 0)) && config_install_wsl+=("${CONFIG_INSTALL_WSL_EXTRAS[@]}")
+
+  _config_install_display "Configs" "${config_install[@]}"
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    sudo mkdir -p "/etc/systemd/system/systemd-networkd-wait-online.service.d"
+    _config_install_display "Configs (GUI)" "${config_install_gui_linux[@]}"
+  fi
+
+  if [ "${OS_IN_WSL}" == "1" ]; then
+    local windows_user=
+
+    # shellcheck disable=SC2016
+    windows_user="$(powershell.exe '$env:UserName' 2>/dev/null | tr -d '\r\n')"
+
+    _config_install_display "Configs (WSL)" "%WindowsUser" "${windows_user}" "${config_install_wsl[@]}"
+  fi
+
+  if [ "${OS_DISTRO}" == "arch" ]; then
+    # It's a bit more complicated to extract this into a variable since it has
+    # a condition with a fallback. For now let's keep it hard coded until a
+    # better pattern arrises to handle this in a dynamic way.
+    if [ -f "etc/pacman.d/02-ignore.conf" ]; then
+      config_install_arch+=("sudo ln -fns \"${DOTFRIEDRICE_PATH}/etc/pacman.d/02-ignore.conf\" \"/etc/pacman.d/02-ignore.conf\"")
+    else
+      sudo rm -f "/etc/pacman.d/02-ignore.conf"
+    fi
+
+    local pacman_contrib_config="/etc/conf.d/pacman-contrib"
+
+    # The default pacman-contrib config will get overwritten on the first run
+    # but this triggers a warning message that looks scary and 99.999% of the
+    # time, overwriting it will be what's picked so let's just do it.
+    #
+    # However, we will leave a backup file as a record of the change.
+    if [[ "${DOTFRIEDRICE_FIRST_RUN}" == "1" && -f "${pacman_contrib_config}" && ! -L "${pacman_contrib_config}" ]]; then
+      sudo mv "${pacman_contrib_config}" "${pacman_contrib_config}.bak"
+    fi
+
+    _config_install_display "Configs (Arch)" "${config_install_arch[@]}"
+  fi
+
+  # Nested helper function.
+  _activate_configs() {
+    # Avoid using ln -T flag since it doesn't exist on macOS. We're being
+    # extra careful here to only delete symlinks if they exist. Technically
+    # rm -f would work but that could delete real files potentially.
+    [ -L "${XDG_CONFIG_HOME}/nvim" ] && rm "${XDG_CONFIG_HOME}/nvim"
+
+    _config_install "${config_install[@]}"
+
+    [ "${GUI_ENABLED}" == "1" ] && _config_install "${config_install_gui_linux[@]}"
+    [ "${OS_IN_WSL}" == "1" ] && _config_install "%WindowsUser" "${windows_user}" "${config_install_wsl[@]}"
+    [ "${OS_DISTRO}" == "arch" ] && _config_install "${config_install_arch[@]}"
+
+    return 0
+  }
+
+  if [ "${auto_confirm}" == "1" ]; then
+    _activate_configs
+    return
+  fi
+
+  if ((warning_count > 0)); then
+    cat <<EOF
+
+---
+
+${C_MAGENTA}A destructive action is about to happen. Any warnings you see above indicate
+you have a file not managed by DotFriedRice at that path and now DotFriedRice
+wants to overwrite it.${C_RESET}
+
+${C_YELLOW}What would you like to do next?
+
+1) Overwrite all files listed above (you will lose them unless you back them up!)
+2) Skip overwriting anything and this script will exit so you can assess the situation${C_RESET}
+
+You can manually back these files up now while this prompt is running and
+then choose to overwrite them with option 1.
+${C_WHITE}
+If you're on a fresh system with no terminal yet you can press Ctrl+Alt+F2 to
+use tty2 to review them if desired and then jump back to this script by pressing
+Ctrl+Alt+F1. If you're on a laptop you might need to also hold down Fn.${C_RESET}
+EOF
+
+    while true; do
+      printf "\nWhich option number would you like to pick? "
+      read -r option
+
+      case "${option}" in
+      1)
+        break
+        ;;
+      2)
+        exit
+        ;;
+      *) _error "'${option}' isn't a valid choice, pick 1 or 2" "" ;;
+      esac
+    done
+  fi
+
+  _activate_configs
+}
+
+install_packages() {
+  _info "INSTALL PACKAGES"
+
+  if [ "${SKIP_SYSTEM_PACKAGES}" == "1" ]; then
+    _skipping "You've chosen not to install packages"
+    return
+  fi
+
+  # Filter default packages before we do anything.
+  _skip_packages "PACKAGES_PACMAN" "PACKAGES_PACMAN_SKIP"
+  _skip_packages "PACKAGES_PACMAN_GUI" "PACKAGES_PACMAN_GUI_SKIP"
+  _skip_packages "PACKAGES_AUR" "PACKAGES_AUR_SKIP"
+  _skip_packages "PACKAGES_AUR_GUI" "PACKAGES_AUR_GUI_SKIP"
+  _skip_packages "PACKAGES_APT" "PACKAGES_APT_SKIP"
+  _skip_packages "PACKAGES_BREW" "PACKAGES_BREW_SKIP"
+  _skip_packages "PACKAGES_BREW_CASK" "PACKAGES_BREW_CASK_SKIP"
+  _skip_packages "MISE_ARCH" "MISE_ARCH_SKIP"
+  _skip_packages "MISE_DEBIAN" "MISE_DEBIAN_SKIP"
+  _skip_packages "MISE_DARWIN" "MISE_DARWIN_SKIP"
+
+  # On the first run, there will be a number of prompts to contend with, if
+  # someone wanted to customize the packages first, that was proposed during
+  # the bootstrap process. It's safe to skip confirmation here based on that.
+  [ "${DOTFRIEDRICE_FIRST_RUN}" == "1" ] && PACKAGES_AUTO_CONFIRM="1"
+
+  if [ "${PACKAGES_AUTO_CONFIRM}" != "1" ]; then
+    cat <<EOF
+$(_display_packages)
+
+---
+
+${C_YELLOW}If you choose yes${C_RESET}, the above packages will be installed with or without
+confirmation by you based on if PACKAGES_AUTO_CONFIRM=${PACKAGES_AUTO_CONFIRM} is set to 1.
+
+${C_YELLOW}If you choose no${C_RESET}, the above packages will not be installed and this script
+will exit here. This gives you a chance to edit the list of packages.
+
+You can edit 'dotfriedrice-config' to modify the package list(s).
+
+You can find the default list of packages for your OS in:
+less ${DOTFRIEDRICE_PATH}/_install/default/packages/${OS_DISTRO}
+
+EOF
+
+    while true; do
+      read -rp "Do you want to install the above packages? (y/n) " yn
+      case "${yn}" in
+      [Yy]*) break ;;
+      [Nn]*) exit ;;
+      *) _error "Please answer y or n\n" "" ;;
+      esac
+    done
+  fi
+
+  if [ "${OS_TYPE}" == "linux" ]; then
+    if [ "${OS_DISTRO}" == "arch" ]; then
+      _install_packages_arch
+    elif [ "${OS_DISTRO}" == "debian" ]; then
+      _install_packages_debian
+    fi
+  else
+    _install_packages_macos
+  fi
+}
+
+install_fonts() {
+  _info "INSTALL FONTS"
+
+  local font_url="https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Inconsolata.zip"
+  local font_tmp="/tmp/inconsolata"
+  local font_zip="/tmp/inconsolata.zip"
+  local font_filename="InconsolataNerdFontMono-Regular.ttf"
+  local windows_font_path="/mnt/c/Windows/Fonts"
+  local macos_font_path="${HOME}/Library/Fonts"
+  local linux_font_path="${XDG_DATA_HOME}/fonts"
+  local font_path=
+  local font_is_installed=
+
+  if [ "${OS_TYPE}" = "linux" ]; then
+    font_path="${linux_font_path}"
+
+    if [ "${OS_IN_WSL}" == "1" ]; then
+      font_path="${windows_font_path}"
+    fi
+  else
+    font_path="${macos_font_path}"
+  fi
+
+  [ -f "${font_path}/${font_filename}" ] && font_is_installed=1
+
+  if [ -n "${font_is_installed}" ]; then
+    _skipping "'${font_path}' already contains installable fonts"
+  else
+    rm -rf "${font_zip}" "${font_tmp}"
+    _curl "${font_url}" -o "${font_zip}"
+    unzip "${font_zip}" -d "${font_tmp}"
+
+    if [ "${OS_IN_WSL}" == "1" ]; then
+      cat <<EOF
+
+Since we're in WSL 2 and we need to install Windows fonts, please do it manually.
+
+Most of it has been automated for you, from within WSL 2 perform these steps:
+
+1. cd ${font_tmp}
+2. explorer.exe .
+3. Right click the fonts and INSTALL FOR ALL USERS
+4. rm -rf "${font_zip}" "${font_tmp}"
+
+It's important step 3 is for all users not your personal user. It's also
+important step 4 is executed so this script doesn't always download the font's
+zip file and extract it to step 1.
+EOF
+
+      return 0
+    fi
+
+    cp "${font_tmp}"/InconsolataNerdFont*.ttf "${font_path}"
+
+    # Update font cache on native Linux.
+    [[ "${OS_TYPE}" = "linux" ]] && fc-cache -fv
+
+    rm -rf "${font_zip}" "${font_tmp}"
+  fi
+}
+
+install_gui_themes() {
+  _info "INSTALL GUI THEMES"
+
+  if [ "${GUI_ENABLED}" != "1" ]; then
+    _skipping "Only runs on Linux when GUI_LINUX=1 is set"
+    return
+  fi
+
+  _theme_download \
+    "tokyonight-moon" \
+    "https://github.com/user-attachments/files/26270035/Tokyonight-BL-LB-dark-Moon.zip" \
+    "Tokyonight-BL-LB-Dark-Moon"
+
+  _theme_download \
+    "gruvbox-dark-medium" \
+    "https://github.com/user-attachments/files/26270135/Gruvbox-BL-LB-dark-Medium.zip" \
+    "Gruvbox-BL-LB-Dark-Medium"
+
+  printf "\nInstalled to '%s'\n" "${XDG_DATA_HOME}/themes/"
+}
+
+install_zsh_plugins() {
+  _info "INSTALL ZSH PLUGINS"
+
+  "${DOTFRIEDRICE_PATH}/.local/bin/dfr-update-zsh-plugins"
+}
+
+install_external_scripts() {
+  _info "INSTALL EXTERNAL SCRIPTS"
+
+  if [ "${SKIP_SYSTEM_PACKAGES}" == "1" ]; then
+    _skipping "Only runs when packages get installed"
+    return
+  fi
+
+  local scripts_install=()
+  local scripts_install_filtered=()
+
+  ((${#SCRIPTS_INSTALL[@]} > 0)) && scripts_install+=("${SCRIPTS_INSTALL[@]}")
+  ((${#SCRIPTS_INSTALL_EXTRAS[@]} > 0)) && scripts_install+=("${SCRIPTS_INSTALL_EXTRAS[@]}")
+
+  for script in "${scripts_install[@]}"; do
+    for skip_script in "${SCRIPTS_INSTALL_SKIP[@]}"; do
+      # Add leading slash if it's not already there.
+      local skip_pattern="${skip_script}"
+      [[ "${skip_pattern}" != /* ]] && skip_pattern="/${skip_pattern}"
+
+      if [[ "${script}" == *"${skip_pattern}"* ]]; then
+        # Continue the outer loop (the next script).
+        continue 2
+      fi
+    done
+
+    scripts_install_filtered+=("${script}")
+  done
+
+  if [ ${#scripts_install_filtered[@]} == 0 ]; then
+    _skipping "No scripts to install"
+    return
+  fi
+
+  for item in "${scripts_install_filtered[@]}"; do
+    local url="${item%|*}"
+
+    local script="${url##*/}"
+
+    local tag=
+    tag=$(cut -d / -f 6 <<<"${url}")
+    tag="${tag#v}"
+
+    local version_command="${script} ${item#*|}"
+
+    local installed_version=
+    installed_version=$(${version_command} 2>/dev/null || true)
+
+    if [[ -z "${installed_version}" || "${installed_version}" != "${tag}" ]]; then
+      if _curl "${url}" -o "${HOME}/.local/bin/${script}"; then
+        chmod +x "${HOME}/.local/bin/${script}"
+        echo "Installed '${script}' version ${tag}"
+      fi
+    else
+      _skipping "'${script}' already has version '${tag}' installed"
+    fi
+  done
+
+  printf "\nInstalled to '%s'\n" "${HOME}/.local/bin/"
+}
+
+configure_sudoers_entries() {
+  _info "CONFIGURE SUDOERS ENTRIES"
+
+  declare -A sudoers_entries
+
+  # Merge both arrays.
+  for key in "${!SUDOERS_ENTRIES[@]}"; do
+    sudoers_entries["${key}"]="${SUDOERS_ENTRIES[${key}]}"
+  done
+  for key in "${!SUDOERS_ENTRIES_EXTRAS[@]}"; do
+    sudoers_entries["${key}"]="${SUDOERS_ENTRIES_EXTRAS[${key}]}"
+  done
+
+  if ((${#sudoers_entries[@]} == 0)); then
+    _skipping "No entries defined"
+    return
+  fi
+
+  for key in "${!sudoers_entries[@]}"; do
+
+    [[ "${key}" = "0" || -z "${sudoers_entries[${key}]}" ]] && continue
+
+    local entry="/etc/sudoers.d/${key}"
+
+    if _file_changed "${sudoers_entries[${key}]}" "${entry}"; then
+      echo "${sudoers_entries[${key}]}" | sudo tee "${entry}"
+      sudo chmod 440 "${entry}"
+    else
+      _skipping "'${key}' didn't change"
+    fi
+  done
+
+  printf "\nConfigured in '/etc/sudoers.d/'\n"
+}
+
+configure_udev_rules() {
+  _info "CONFIGURE UDEV RULES"
+
+  local rules_dir="/etc/udev/rules.d"
+
+  if [ ! -d "${rules_dir}" ]; then
+    _skipping "Only runs when '${rules_dir}/' exists"
+    return
+  fi
+
+  declare -A udev_rules=()
+
+  # Merge both arrays.
+  for key in "${!UDEV_RULES[@]}"; do
+    udev_rules["${key}"]="${UDEV_RULES[${key}]}"
+  done
+  for key in "${!UDEV_RULES_EXTRAS[@]}"; do
+    udev_rules["${key}"]="${UDEV_RULES_EXTRAS[${key}]}"
+  done
+
+  if ((${#udev_rules[@]} == 0)); then
+    _skipping "No rules defined"
+    return
+  fi
+
+  for key in "${!udev_rules[@]}"; do
+    [[ "${key}" = "0" || -z "${udev_rules[${key}]}" ]] && continue
+
+    if _file_changed "${udev_rules[${key}]}" "${rules_dir}/${key}.rules"; then
+      echo "${udev_rules[${key}]}" | sudo tee "${rules_dir}/${key}.rules"
+
+      # Apply the changes right now without needing to reboot.
+      sudo udevadm control --reload-rules && sudo udevadm trigger
+    else
+      _skipping "'${key}.rules' didn't change"
+    fi
+  done
+
+  printf "\nConfigured in '%s/'\n" "${rules_dir}"
+}
+
+configure_systemd_services() {
+  _info "CONFIGURE SYSTEMD SERVICES"
+
+  if [ "${GUI_ENABLED}" != "1" ]; then
+    _skipping "Only runs on Linux when GUI_LINUX=1 is set"
+    return
+  fi
+
+  local services=(
+    "${SYSTEMD_ENABLED_SERVICES[@]}"
+    "${SYSTEMD_ENABLED_SERVICES_EXTRAS[@]}"
+  )
+
+  if ((${#services[@]} == 0)); then
+    _skipping "No services defined"
+    return
+  fi
+
+  for item in "${services[@]}"; do
+    # Segment out the service name and all of the flags.
+    # shellcheck disable=SC2086
+    set -- $item
+    service="${1}"
+    shift
+    flags=("${@}")
+
+    prefix=()
+    [[ " ${flags[*]} " == *" --user"* ]] || prefix=(sudo)
+
+    if systemctl cat "${flags[@]}" "${service}" >/dev/null 2>&1; then
+      if "${prefix[@]}" systemctl "${flags[@]}" --quiet is-enabled "${service}"; then
+        _skipping "'${service}' already enabled"
+      else
+        "${prefix[@]}" systemctl "${flags[@]}" enable "${service}" 1>/dev/null
+        echo "'${service}' has been enabled"
+      fi
+    else
+      _skipping "'${service}' is not installed"
+    fi
+  done
+}
+
+configure_groups() {
+  _info "CONFIGURE GROUPS"
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    for group in docker libvirt; do
+      if [[ " ${PACKAGES_PACMAN_GUI[*]} " == *" ${group} "* ]] &&
+        ! id --name --groups "${USER}" | grep --quiet --word-regexp "${group}"; then
+        sudo usermod -aG "${group}" "${USER}"
+        echo "'${group}' has been associated with '${USER}' user"
+      else
+        _skipping "'${group}' already associated with '${USER}' user"
+      fi
+    done
+  else
+    _skipping "Only runs on Linux when GUI_LINUX=1 is set"
+  fi
+}
+
+configure_home_configs() {
+  _info "CONFIGURE HOME CONFIGS"
+
+  local ghostty_config="${XDG_CONFIG_HOME}/ghostty/config.local"
+
+  if [ -f "${ghostty_config}" ]; then
+    _skipping "'${ghostty_config}' already exists"
+  else
+    printf "# Add your custom overrides and new additions here.\n" >"${ghostty_config}"
+    echo "'${ghostty_config}' has been created"
+  fi
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    local mako_config="${XDG_CONFIG_HOME}/mako/config.local"
+    if [ -f "${mako_config}" ]; then
+      _skipping "'${mako_config}' already exists"
+    else
+      printf "# Add your custom overrides and new additions here.\n" >"${mako_config}"
+      echo "'${mako_config}' has been created"
+    fi
+
+    local wm_config="${XDG_CONFIG_HOME}/niri/config.kdl.local"
+    if [ -f "${wm_config}" ]; then
+      _skipping "'${wm_config}' already exists"
+    else
+      cat <<EOF >"${wm_config}"
+// Add your custom overrides and new additions here.
+
+// ----------------------------------------------------------------------------
+// Outputs (monitors, etc.)
+// Find details about them by running: niri msg outputs
+// ----------------------------------------------------------------------------
+
+// Set external display as the left monitor and have it get used by default.
+// output "DP-2" {
+//     position x=0 y=0
+//     focus-at-startup
+// }
+
+// output "eDP-1" {
+//     position x=2560 y=0
+// }
+EOF
+      echo "'${wm_config}' has been created"
+    fi
+  fi
+}
+
+configure_xdg_directories() {
+  _info "CONFIGURE XDG DIRECTORIES"
+
+  local xdg_local_path="${DOTFRIEDRICE_PATH}/.config/zsh/.xdg.local"
+
+  cat <<EOF >"${xdg_local_path}"
+# shellcheck shell=bash
+
+# These are set from the dotfriedrice-config script, update the values in that
+# file not here since they will get overwritten.
+
+# XDG base directories.
+export XDG_CACHE_HOME="${XDG_CACHE_HOME}"
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME}"
+export XDG_DATA_HOME="${XDG_DATA_HOME}"
+export XDG_STATE_HOME="${XDG_STATE_HOME}"
+EOF
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    local xdg_paths
+    xdg_paths=$(
+      cat <<EOF
+export XDG_DESKTOP_DIR="${XDG_DESKTOP_DIR}"
+export XDG_DOCUMENTS_DIR="${XDG_DOCUMENTS_DIR}"
+export XDG_DOWNLOAD_DIR="${XDG_DOWNLOAD_DIR}"
+export XDG_MUSIC_DIR="${XDG_MUSIC_DIR}"
+export XDG_PICTURES_DIR="${XDG_PICTURES_DIR}"
+export XDG_PUBLICSHARE_DIR="${XDG_PUBLICSHARE_DIR}"
+export XDG_TEMPLATES_DIR="${XDG_TEMPLATES_DIR}"
+export XDG_VIDEOS_DIR="${XDG_VIDEOS_DIR}"
+EOF
+    )
+
+    cat <<EOF >>"${xdg_local_path}"
+
+# XDG user directories.
+${xdg_paths}
+EOF
+
+    cat <<EOF >"${XDG_CONFIG_HOME}/user-dirs.dirs"
+# These are set from the dotfriedrice-config script, update the values in that
+# file not here since they will get overwritten.
+
+${xdg_paths//export /}
+EOF
+
+    cat <<EOF >"${XDG_CONFIG_HOME}/user-dirs.conf"
+# Prevent custom XDG paths in user-dirs.dir from being overwritten on boot.
+enabled=False
+EOF
+  fi
+
+  echo "Configured in '${xdg_local_path}'"
+}
+
+configure_git() {
+  _info "CONFIGURE GIT"
+
+  local git_config_local_path="${DOTFRIEDRICE_PATH}/.config/git/config.local"
+
+  if [ ! -f "${git_config_local_path}" ]; then
+    cat <<EOF >"${git_config_local_path}"
+[user]
+  name = ${YOUR_NAME}
+  email = ${YOUR_EMAIL}
+
+# Uncomment the options below to auto-sign your git commits / tags using GPG.
+# Learn more about signing git commits here:
+#   https://nickjanetakis.com/blog/signing-and-verifying-git-commits-on-the-command-line-and-github
+
+#[commit]
+#  gpgsign = true
+
+# This option requires git 2.23+ to work and you must annotate your tags,
+# although -m "" works if you want an empty message.
+#[tag]
+#  gpgSign = true
+
+[delta]
+  # If you prefer side by side diffs, uncomment this.
+  #side-by-side = true
+EOF
+  fi
+
+  echo "Configured in '$(dirname "${git_config_local_path}")'"
+}
+
+configure_gui_app_themes() {
+  _info "CONFIGURE GUI APP THEMES"
+
+  if [ "${GUI_ENABLED}" != "1" ]; then
+    _skipping "Only runs on Linux when GUI_LINUX=1 is set"
+    return
+  fi
+
+  if [[ " ${PACKAGES_PACMAN_GUI[*]} " == *" firefox "* ]]; then
+    local firefox_config_base_dir=
+    local firefox_modified="0"
+
+    if [ -d "${HOME}/.mozilla/firefox" ]; then
+      firefox_config_base_dir="${HOME}/.mozilla/firefox"
+    else
+      firefox_config_base_dir="${XDG_CONFIG_HOME}/firefox"
+    fi
+
+    local firefox_config_dir=
+    firefox_config_dir=$(find "${firefox_config_base_dir}" -maxdepth 1 -type d -name '*.default-release' -printf '%T@ %p\n' 2>/dev/null |
+      sort --numeric-sort |
+      tail -n 1 |
+      cut -d " " -f 2- || true)
+
+    if [ -d "${firefox_config_dir}" ]; then
+      local firefox_prefs_js="${firefox_config_dir}/prefs.js"
+
+      firefox_modified="0"
+
+      if ! grep --fixed-strings --quiet 'user_pref("browser.theme.toolbar-theme", 0);' "${firefox_prefs_js}"; then
+        if grep --extended-regexp --quiet 'user_pref\("browser.theme.toolbar-theme", [0-9]+\);' "${firefox_prefs_js}"; then
+          sed -i 's/user_pref("browser.theme.toolbar-theme", [0-9]\+);/user_pref("browser.theme.toolbar-theme", 0);/g' "${firefox_prefs_js}"
+        else
+          echo 'user_pref("browser.theme.toolbar-theme", 0);' >>"${firefox_prefs_js}"
+        fi
+        firefox_modified="1"
+      fi
+
+      if [ "${firefox_modified}" == "1" ]; then
+        echo "'${firefox_prefs_js}' updated to use the system theme"
+      else
+        _skipping "'${firefox_prefs_js}' already set to the system theme"
+      fi
+    else
+      _warning "Firefox was never run manually, cannot modify user config, launch + close Firefox then re-run dotfriedrice"
+    fi
+  else
+    _skipping "Firefox is not installed"
+  fi
+
+  local gimp_latest_version=
+  local gimp_modified="0"
+
+  gimp_latest_version=$(find "${XDG_CONFIG_HOME}/GIMP" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" 2>/dev/null |
+    grep --extended-regexp '^[0-9]+\.[0-9]+$' |
+    sort --version-sort |
+    tail -n 1 || true)
+
+  if [[ " ${PACKAGES_PACMAN_GUI[*]} " == *" gimp "* ]]; then
+    local gimp_config="${XDG_CONFIG_HOME}/GIMP/${gimp_latest_version}/gimprc"
+
+    if [ -f "${gimp_config}" ]; then
+      if ! grep --fixed-strings --quiet '(theme "System")' "${gimp_config}"; then
+        if grep --extended-regexp --quiet '^\(theme ' "${gimp_config}"; then
+          sed -i 's/^(theme .*)/(theme "System")/' "${gimp_config}"
+        else
+          echo '(theme "System")' >>"${gimp_config}"
+        fi
+        gimp_modified="1"
+      fi
+
+      if ! grep --fixed-strings --quiet '(theme-color-scheme system)' "${gimp_config}"; then
+        if grep --extended-regexp --quiet '^\(theme-color-scheme ' "${gimp_config}"; then
+          sed -i 's/^(theme-color-scheme .*)/(theme-color-scheme system)/g' "${gimp_config}"
+        else
+          echo '(theme-color-scheme system)' >>"${gimp_config}"
+        fi
+        gimp_modified="1"
+      fi
+
+      if [ "${gimp_modified}" == "1" ]; then
+        echo "'${gimp_config}' updated to use the system theme"
+      else
+        _skipping "'${gimp_config}' already set to the system theme"
+      fi
+    else
+      _warning "GIMP was never run manually, cannot modify user config, launch + close GIMP then re-run dotfriedrice"
+    fi
+  else
+    _skipping "GIMP is not installed"
+  fi
+}
+
+configure_shell() {
+  _info "CONFIGURE SHELL (ZSH)"
+
+  local local_files=(".zshrc.local" ".zprofile.local" ".aliases.local")
+  local original_dotfriedrice_path="${DOTFRIEDRICE_PATH}"
+
+  for file in "${local_files[@]}"; do
+    local file_path="${XDG_CONFIG_HOME}/zsh/${file}"
+
+    if [ ! -f "${file_path}" ]; then
+      printf "# shellcheck shell=bash\n# Add your custom overrides and new additions here.\n" >"${file_path}"
+    fi
+  done
+
+  local zprofile_path="${DOTFRIEDRICE_PATH}/.config/zsh/.zprofile.local"
+  local aliases_path="${DOTFRIEDRICE_PATH}/.config/zsh/.aliases.local"
+
+  if ! grep -q "^export DOTFRIEDRICE_PATH=.*$" "${zprofile_path}" 2>/dev/null; then
+    printf '\nexport DOTFRIEDRICE_PATH="%s"\n' "${DOTFRIEDRICE_PATH}" >>"${zprofile_path}"
+  fi
+
+  if [ "${OS_TYPE}" == "darwin" ]; then
+    if ! grep -q "HOMEBREW_NO_ANALYTICS" "${zprofile_path}" 2>/dev/null; then
+      printf '\nexport HOMEBREW_NO_ANALYTICS="1"\n' >>"${zprofile_path}"
+    fi
+
+    if ! grep -q "eval.*homebrew.*shellenv" "${zprofile_path}" 2>/dev/null; then
+      # shellcheck disable=SC2178
+      local prefix="/opt/homebrew"
+      # shellcheck disable=SC2178
+      [[ "${CPU_ARCH}" == "x86_64" ]] && prefix="/usr/local"
+
+      # shellcheck disable=SC2016,SC2128
+      printf "\neval \"\$(%s/bin/brew shellenv)\"\n" "${prefix}" >>"${zprofile_path}"
+    fi
+
+    if ! grep -q '^alias ls="ls -G"' "${aliases_path}" 2>/dev/null; then
+      cat <<EOF >>"${aliases_path}"
+
+alias ls="ls -G"
+alias grep="grep -G"
+alias fgrep="fgrep -G"
+alias egrep="egrep -G"
+EOF
+    fi
+  else
+    if ! grep -q 'alias ls="ls --color=auto"' "${aliases_path}" 2>/dev/null; then
+      cat <<EOF >>"${aliases_path}"
+
+alias ls="ls --color=auto"
+alias grep="grep --color=auto"
+alias fgrep="fgrep --color=auto"
+alias egrep="egrep --color=auto"
+EOF
+    fi
+
+    # Is a Linux GUI supported?
+    if [ "${GUI_ENABLED}" == "1" ]; then
+      if ! grep -q "^if uwsm check may-start.*$" "${zprofile_path}" 2>/dev/null; then
+        printf "\n# Start niri after logging in.\nif uwsm check may-start; then exec uwsm start -- niri.desktop; fi\n" >>"${zprofile_path}"
+      fi
+    # Are we in WSL 2?
+    elif [ "${OS_IN_WSL}" == "1" ]; then
+      # This only applies if you have Docker installed without Docker Desktop
+      # and you're not using systemd.
+      if command -v docker >/dev/null 2>&1; then
+        if [ ! -d "${HOME}/.docker/desktop" ]; then
+          if [ ! -d /run/systemd/system ]; then
+            if ! grep -q "^if service docker status.*$" "${zprofile_path}" 2>/dev/null; then
+              local docker=
+              docker=$(
+                cat <<'EOF'
+# Ensure Docker is running on WSL 2. This expects you've installed Docker and
+# Docker Compose directly within your WSL distro instead of Docker Desktop, such as:
+#   - https://nickjanetakis.com/blog/install-docker-in-wsl-2-without-docker-desktop
+if service docker status 2>&1 | grep -q "is not running"; then
+wsl.exe --distribution "${WSL_DISTRO_NAME}" --user root \
+  --exec /usr/sbin/service docker start >/dev/null 2>&1
+fi
+EOF
+              )
+
+              printf "\n\n%s" "${docker}" >>"${zprofile_path}"
+            fi
+          fi
+        fi
+      fi
+
+      if ! grep -q '^alias drop_cache=' "${aliases_path}" 2>/dev/null; then
+        cat <<EOF >>"${aliases_path}"
+
+# This is specific to WSL 2. If the WSL 2 VM goes rogue and decides not to free
+# up memory, this command will free your memory after about 20-30 seconds.
+#   Details: https://github.com/microsoft/WSL/issues/4166#issuecomment-628493643
+alias drop_cache="sudo sh -c \"echo 3 >'/proc/sys/vm/drop_caches' && swapoff -a && swapon -a && printf '\n%s\n' 'Ram-cache and Swap Cleared'\""
+EOF
+      fi
+
+      if ! grep -q '^alias open="/mnt/c/Program' "${aliases_path}" 2>/dev/null; then
+        cat <<EOF >>"${aliases_path}"
+
+alias open="/mnt/c/Program\ Files/Mozilla\ Firefox/firefox.exe"
+alias wopen="cmd.exe /C start 2> /dev/null"
+EOF
+      fi
+    fi
+  fi
+
+  # Switch to zsh in a way that supports our supported OS and distros.
+  local shell_path=
+  shell_path="$(which zsh)"
+
+  if ! grep -q "${shell_path}" /etc/shells; then
+    echo "${shell_path}" | sudo tee -a /etc/shells 1>/dev/null
+  fi
+
+  [ "${SHELL: -3}" != "zsh" ] && chsh -s "${shell_path}"
+
+  # shellcheck disable=SC1091
+  . "${XDG_CONFIG_HOME}/zsh/.zprofile" 1>/dev/null
+
+  # Given the above line sets this env var if it's defined, this ensures we
+  # always use the value that was set when running this script. This is mainly
+  # to make testing this script easier in Docker since the .local files are
+  # volume mounted and this value will be different in Docker.
+  DOTFRIEDRICE_PATH="${original_dotfriedrice_path}"
+
+  echo "Configured in '${DOTFRIEDRICE_PATH}/.config/zsh/'"
+}
+
+install_tmux_plugins() {
+  _info "INSTALL TMUX PLUGINS"
+
+  local plugin_path="${XDG_CONFIG_HOME}/tmux/plugins"
+  local tpm_path="${plugin_path}/tpm"
+
+  rm -rf "${tpm_path}"
+  git clone --depth 1 https://github.com/tmux-plugins/tpm "${tpm_path}"
+
+  "${tpm_path}/bin/install_plugins"
+}
+
+create_ssh_key() {
+  _info "CREATING SSH KEY"
+
+  local -r key_path="${HOME}/.ssh/id_ed25519"
+
+  if [[ -f "${key_path}" ]]; then
+    _skipping "'${key_path}' already exists"
+  else
+    ssh-keygen -t ed25519 -C "${YOUR_EMAIL}" -N "" -f "${key_path}"
+  fi
+
+  _info "SHOWING PUBLIC SSH KEY"
+
+  cat "${key_path}.pub"
+}
+
+create_gpg_key() {
+  _info "CREATING GPG KEY"
+
+  local gpg_home="${GNUPGHOME}"
+
+  if [[ "$(gpg --export --armor "${YOUR_EMAIL}" 2>/dev/null)" =~ "PGP PUBLIC KEY" ]]; then
+    _skipping "'${YOUR_EMAIL}' already exists"
+  else
+    mkdir -p "${gpg_home}"
+    chmod 700 "${gpg_home}"
+
+    while true; do
+      printf "Please set a passphrase (password) for your key: "
+      read -sr passphrase
+
+      if [[ ! ${passphrase} =~ [^[:space:]]+ ]]; then
+        printf "\n"
+        _error "Please enter at least 1 non-space character\n" ""
+        continue
+      fi
+
+      printf "\n\nPlease confirm your passphrase: "
+      read -sr passphrase_confirm
+
+      [ "${passphrase}" = "${passphrase_confirm}" ] && break
+
+      printf "\n"
+      _error "Your passphrase did not match, please try again\n" ""
+    done
+
+    printf "\n\nGenerating GPG key...\n\n"
+
+    gpg --batch --gen-key <<EOF
+     Key-Type: 1
+     Key-Length: 3072
+     Subkey-Type: 1
+     Subkey-Length: 3072
+     Name-Real: ${YOUR_NAME}
+     Name-Email: ${YOUR_EMAIL}
+     Passphrase: ${passphrase}
+     Expire-Date: 1y
+EOF
+  fi
+
+  _info "SHOWING PUBLIC GPG KEY"
+
+  # Delete the last line in a way that works on Linux and macOS.
+  gpg --list-keys "${YOUR_EMAIL}" | sed '$d'
+}
+
+set_theme() {
+  # Default to this theme as a fallback.
+  local theme="tokyonight-moon"
+
+  local active_theme=
+  local theme_changed=
+  local switch_wallpaper=1
+
+  _info "SETTING THEME"
+
+  # Extract the theme name from the symlink path, ie. tokyonight-moon.
+  # There are scenarios (first run, etc.) where this will be empty in which
+  # case it being undefined is ok.
+  if [ -f "${XDG_CONFIG_HOME}/fzf/theme.sh" ]; then
+    active_theme="$(readlink "${XDG_CONFIG_HOME}/fzf/theme.sh")"
+    active_theme="$(dirname "${active_theme}")"
+    active_theme="$(basename "${active_theme##*/}")"
+  fi
+
+  # This is when a user runs the dotfriedrice script.
+  if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # We don't want to mess with their current theme, but we make sure to
+    # check if there's an active theme, if not then it must be the first run.
+    if [ -n "${active_theme}" ]; then
+      theme="${active_theme}"
+      switch_wallpaper=
+    fi
+  else
+    # This is when the dfr-theme-set script gets run. Even if the next theme
+    # is picked by supplying no argument, $1 is always set from that script.
+    theme="${1}"
+  fi
+
+  if [ ! -d "${DOTFRIEDRICE_PATH}/_themes/${theme}" ]; then
+    echo "Theme '${theme}' not found, aborting!" >&2
+    return 1
+  fi
+
+  # Did the theme change?
+  [[ -n "${active_theme}" && "${active_theme}" != "${theme}" ]] && theme_changed=1
+
+  # Only detect the env if we have to.
+  [ -z "${OS_DISTRO:-}" ] && detect_env
+
+  ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/btop.theme" "${XDG_CONFIG_HOME}/btop/themes/theme.theme"
+  ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/fzf.sh" "${XDG_CONFIG_HOME}/fzf/theme.sh"
+  ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/ghostty" "${XDG_CONFIG_HOME}/ghostty/theme"
+  ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/nvim.lua" "${XDG_CONFIG_HOME}/nvim/lua/plugins/theme.lua"
+  ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/tmux.conf" "${XDG_CONFIG_HOME}/tmux/theme.conf"
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/_theme.json" "${XDG_CONFIG_HOME}/wallpaper/theme.json"
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/mako" "${XDG_CONFIG_HOME}/mako/theme"
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/niri.kdl" "${XDG_CONFIG_HOME}/niri/theme.kdl"
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/swaylock" "${XDG_CONFIG_HOME}/swaylock/config"
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/walker.css" "${XDG_CONFIG_HOME}/walker/themes/base/theme.css"
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/waybar.css" "${XDG_CONFIG_HOME}/waybar/theme.css"
+    ln -fns "${DOTFRIEDRICE_PATH}/_themes/${theme}/zathurarc" "${XDG_CONFIG_HOME}/zathura/themerc"
+
+    local gtk_theme_path="${XDG_DATA_HOME}/themes/${theme}"
+
+    if [ -d "${gtk_theme_path}" ]; then
+      ln -fns "${gtk_theme_path}/gtk-4.0/assets" "${XDG_CONFIG_HOME}/gtk-4.0/assets"
+      ln -fns "${gtk_theme_path}/gtk-4.0/gtk.css" "${XDG_CONFIG_HOME}/gtk-4.0/gtk.css"
+
+      local gtk_theme_settings_path="${DOTFRIEDRICE_PATH}/_themes/${theme}/gtk.ini"
+
+      if [ -f "${gtk_theme_settings_path}" ]; then
+        ln -fns "${gtk_theme_settings_path}" "${XDG_CONFIG_HOME}/gtk-3.0/settings.ini"
+        ln -fns "${gtk_theme_settings_path}" "${XDG_CONFIG_HOME}/gtk-4.0/settings.ini"
+      fi
+
+      # This command works as a source of truth for GTK-3 and GTK-4 apps.
+      # Given niri highly suggests installing xdg-desktop-portal-gnome, this
+      # comes with glib2 which provides gsettings.
+      #
+      # Even after symlinking settings.ini, gsettings still needs to run to
+      # switch the active theme so it takes effect.
+      gsettings set org.gnome.desktop.interface gtk-theme "${theme}"
+    fi
+
+    [ -n "${switch_wallpaper}" ] && "${DOTFRIEDRICE_PATH}/.local/bin/dfr-theme-set-bg"
+  fi
+
+  echo "'${theme}' is your active theme"
+
+  # We can abort now since if we're not changing anything there's no reloading.
+  [ -z "${theme_changed}" ] && return
+
+  if [ "${OS_IN_WSL}" == "1" ]; then
+    local windows_user=
+
+    # shellcheck disable=SC2016
+    windows_user="$(powershell.exe '$env:UserName' | tr -d '\r\n')"
+
+    WT_PATH="/mnt/c/Users/${windows_user}/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json"
+    SED_EXPR='s/\("\(colorScheme\|theme\)": *"\)[^"]*"/\1'"${theme}"'"/'
+
+    # Let's make sure the path exists before replacing anything in case someone
+    # removed the config entry from CONFIG_INSTALL_WSL.
+    [ -e "${WT_PATH}" ] && sed -i "${SED_EXPR}" "${WT_PATH}"
+  else
+    dfr-reload-app ghostty
+  fi
+
+  # Reload as many apps as we can.
+  dfr-reload-app btop
+  dfr-reload-app tmux
+
+  if [ "${GUI_ENABLED}" == "1" ]; then
+    dfr-reload-app waybar
+    dfr-reload-app mako
+  fi
+}
+
+healthcheck() {
+  _info "CHECK INFORMATION AND VERSIONS"
+
+  cat <<EOF
+${C_BLUE}DOTFRIEDRICE_PATH:${C_RESET}
+${DOTFRIEDRICE_PATH}
+
+${C_BLUE}Git user:${C_RESET}
+$(git config --get-regex "user.(name|email)")
+
+${C_BLUE}tmux:${C_RESET}
+$(tmux -V)
+
+${C_BLUE}Neovim:${C_RESET}
+$(nvim --version)
+
+${C_BLUE}Fastfetch:${C_RESET}
+EOF
+
+  # On the first run on a fresh Arch install, you'll be in tty1 directly and
+  # font glyphs won't be supported, let's use the default config so things
+  # don't look broken from the beginning.
+  #
+  # Also, on a first install within WSL 2, the font to allow glyphs isn't there
+  # until you take manual action. macOS already has a compatible font.
+  if [[ "${TERM}" == "linux" || ("${DOTFRIEDRICE_FIRST_RUN}" == "1" && "${OS_IN_WSL}" == "1") ]]; then
+    fastfetch --config none
+  else
+    fastfetch
+  fi
+}
+
+completed_message() {
+  _info "NEXT STEPS (MAKE IT YOUR OWN)"
+
+  cat <<EOF
+Check out the README file on GitHub for any next steps:
+
+${DOTFRIEDRICE_CLONE_URL}#-make-it-your-own
+
+You can safely close this terminal.
+
+The next time you open your terminal everything will be ready to go!
+EOF
+
+  if [[ "${OS_IN_WSL}" == "1" && -f "/tmp/inconsolata.zip" ]]; then
+    cat <<EOF
+
+P.S.,
+
+Since you're on WSL 2, please scroll up to the "INSTALL FONTS" section and
+follow the few steps there to complete the installation. You only need to do
+this once to install a few system fonts.
+EOF
+  # If there's no Wayland display then it's very likely the first time a user
+  # enabled GUI mode. This is more dependable than checking DOTFRIEDRICE_FIRST_RUN=1
+  # in case someone installs the command line tools and adds GUI support later.
+  elif [[ -z "${WAYLAND_DISPLAY:-}" && "${GUI_ENABLED}" == "1" ]]; then
+    cat <<EOF
+
+P.S.,
+
+Since you've set GUI_LINUX=1 and this is the first time you've run everything,
+you'll want to reboot by running \`systemctl reboot\`. After logging in with your
+user and password then niri will start by default due to the .zprofile.local
+file in your DotFriedRice path.
+EOF
+  fi
+}
+
+parse_args() {
+  case "${1:-}" in
+  diff-config)
+    # Show a diff of your config file vs the example config file.
+    side_by_side="${2:-}"
+
+    [ "${side_by_side}" = "--side" ] && side_by_side="--side-by-side"
+
+    # shellcheck disable=SC2086
+    git diff --no-index dotfriedrice-config.example dotfriedrice-config | delta ${side_by_side:+"${side_by_side}"}
+
+    exit
+    ;;
+  diff)
+    # Show a diff of any local uncommitted or committed changes vs the target.
+    target="${2:-"origin/${DOTFRIEDRICE_BRANCH}"}"
+    side_by_side="${3:-}"
+
+    # Since target is optional we need to handle only passing in --side.
+    if [ "${target}" = "--side" ]; then
+      target="origin/${DOTFRIEDRICE_BRANCH}"
+      side_by_side="--side"
+    fi
+
+    remote="${target%%/*}"
+
+    git remote | grep --quiet --line-regexp "${remote}" && git fetch --quiet "${remote}"
+    gd "${target}" ${side_by_side:+"${side_by_side}"}
+
+    _info "CONDENSED GIT DIFF" ""
+    GIT_PAGER="" git diff "${target}" --compact-summary
+
+    exit
+    ;;
+  new-commits)
+    # Show details about new commits that only exist in the target vs local.
+    target="${2:-"..origin/${DOTFRIEDRICE_BRANCH}"}"
+    side_by_side="${3:-}"
+
+    # Since target is optional we need to handle only passing in --side.
+    if [ "${target}" = "--side" ]; then
+      target="..origin/${DOTFRIEDRICE_BRANCH}"
+      side_by_side="--side"
+    fi
+
+    remote="${target#*..}"
+    remote="${remote%%/*}"
+
+    git remote | grep --quiet --line-regexp "${remote}" && git fetch --quiet "${remote}"
+    gl "${target}" ${side_by_side:+"${side_by_side}"}
+
+    exit
+    ;;
+  changelog)
+    # Show all remote commits.
+    target="${2:-"origin/${DOTFRIEDRICE_BRANCH}"}"
+    side_by_side="${3:-}"
+
+    # Since target is optional we need to handle only passing in --side.
+    if [ "${target}" = "--side" ]; then
+      target="origin/${DOTFRIEDRICE_BRANCH}"
+      side_by_side="--side"
+    fi
+
+    remote="${target%%/*}"
+
+    git remote | grep --quiet --line-regexp "${remote}" && git fetch --quiet "${remote}"
+    gl "${target}" ${side_by_side:+"${side_by_side}"}
+
+    exit
+    ;;
+  local-files)
+    # Show local (git ignored) configs, history and scripts.
+    {
+      fd --type file --unrestricted --extension "local" .
+      fd --type file --unrestricted ".local/bin/local"
+      echo ".config/zsh/.zsh_history"
+      echo "dotfriedrice-config"
+    } | sort --unique | fzf --multi --preview='bat --color=always {}' --bind "ctrl-a:toggle-all"
+
+    exit
+    ;;
+  pull)
+    PULL="1"
+    ;;
+  update)
+    PULL_UPDATE="1"
+    ;;
+  --skip-system-packages | -S)
+    SKIP_SYSTEM_PACKAGES="1"
+    ;;
+  debug)
+    detect_env
+
+    _info "DEBUG INFORMATION" ""
+
+    cat <<EOF
+${C_BLUE}#### DotFriedRice Environment${C_RESET}
+
+${C_WHITE}\`\`\`sh${C_RESET}
+$(_dotfriedrice_env --gui-enabled)
+${C_WHITE}\`\`\`${C_RESET}
+EOF
+
+    local system_info=
+    if system_info="$(fastfetch --logo none --structure-disabled "Colors" 2>/dev/null | sed '1d;$d')"; then
+      cat <<EOF
+
+${C_BLUE}#### System Details${C_RESET}
+
+${C_WHITE}\`\`\`yaml${C_RESET}
+${system_info}
+${C_WHITE}\`\`\`${C_RESET}
+EOF
+    fi
+
+    cat <<EOF
+${C_WHITE}
+If something isn't working as expected, if it makes sense please include the
+the above when creating an issue at: ${DOTFRIEDRICE_CLONE_URL}${C_RESET}
+EOF
+
+    exit
+    ;;
+  help | --help | -h)
+    cat <<EOF
+${C_BLUE}-------------------------------------------------------------------------------
+KEEPING UP TO DATE
+-------------------------------------------------------------------------------${C_RESET}
+
+${C_WHITE}# Install everything based on the local copy of DotFriedRice.
+${C_GREEN}dotfriedrice
+
+${C_WHITE}# The same as above but skip installing packages (useful for updating symlinks).
+${C_GREEN}dotfriedrice --skip-system-packages | -S
+
+${C_WHITE}# Pulls in the latest remote commits and merges them into your local branch,
+# if a BRANCH is supplied a new local branch will be created to be merged into
+# which is helpful for testing PRs without affecting your main branch.
+#
+# It defaults to the currently checked out branch if not supplied.
+${C_GREEN}dotfriedrice pull ${C_CYAN}[BRANCH]
+
+${C_WHITE}# The same as pull but also runs dotfriedrice afterwards to install.
+${C_GREEN}dotfriedrice update ${C_CYAN}[BRANCH]
+
+${C_BLUE}-------------------------------------------------------------------------------
+WHAT'S DIFFERENT
+-------------------------------------------------------------------------------${C_RESET}
+
+${C_WHITE}# Diff your dotfriedrice-config vs the local dotfriedrice-config.example.
+${C_GREEN}dotfriedrice diff-config ${C_CYAN}[--side]${C_RESET}
+
+${C_WHITE}# Diff any local uncommited or committed changes vs the remote, defaults to "origin".
+${C_GREEN}dotfriedrice diff ${C_CYAN}[TARGET] [--side]${C_RESET}
+
+${C_WHITE}# Compare your currently checked out branch to your local ${DOTFRIEDRICE_BRANCH} branch, this
+# could be helpful if you have a personalized branch and you pull updates into
+# ${DOTFRIEDRICE_BRANCH} and now you want to compare them locally.
+${C_GREEN}dotfriedrice diff ${C_CYAN}${DOTFRIEDRICE_BRANCH}
+
+${C_WHITE}# Show all of your local files that are git ignored such as configs, history and scripts.
+${C_GREEN}dotfriedrice local-files
+
+${C_BLUE}-------------------------------------------------------------------------------
+WHAT'S NEW
+-------------------------------------------------------------------------------${C_RESET}
+
+${C_WHITE}# Show new remote commits that do not exist locally, defaults to "..origin".
+${C_GREEN}dotfriedrice new-commits ${C_CYAN}[TARGET]
+
+${C_WHITE}# Show your local commits that don't exist in the remote.
+${C_GREEN}dotfriedrice new-commits ${C_CYAN}origin..
+
+${C_WHITE}# The same as above except compare it to your local ${DOTFRIEDRICE_BRANCH} branch not remote.
+${C_GREEN}dotfriedrice new-commits ${C_CYAN}..${DOTFRIEDRICE_BRANCH}
+
+${C_WHITE}# Show your local commits that don't exist in the remote and new remote commits.
+${C_GREEN}dotfriedrice new-commits ${C_CYAN}origin...
+
+${C_WHITE}# The same as above except compare it to your local ${DOTFRIEDRICE_BRANCH} branch not remote.
+${C_GREEN}dotfriedrice new-commits ${C_CYAN}...${DOTFRIEDRICE_BRANCH}
+
+${C_WHITE}# Show a list of commits on a remote, defaults to "origin".
+${C_GREEN}dotfriedrice changelog ${C_CYAN}[TARGET]${C_RESET}
+
+${C_BLUE}-------------------------------------------------------------------------------
+HELP
+-------------------------------------------------------------------------------${C_RESET}
+
+${C_WHITE}# Show debug information that you can paste into an issue.
+${C_GREEN}dotfriedrice debug
+
+${C_WHITE}# Show this help menu.
+${C_GREEN}dotfriedrice help | --help | -h
+EOF
+    exit
+    ;;
+  *)
+    [ -n "${1:-}" ] && _error "'${1}' is not a supported flag"
+
+    ;;
+  esac
+
+  return 0
+}
+
+# Only run these when calling the script, not sourcing it.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # Execute everything in the context of this directory since it's possible to
+  # call dotfriedrice from anywhere.
+  cd "${DOTFRIEDRICE_PATH}"
+
+  parse_args "${@}"
+
+  verify_dotfriedrice_path
+  detect_env_results --gui-enabled
+
+  if [ "${PULL}" != "1" ]; then
+    detect_and_prepare_gpu
+    detect_and_prepare_network
+    detect_and_prepare_bluetooth
+    warn_root
+  fi
+
+  update_dotfriedrice "${@}"
+
+  [ "${PULL}" == "1" ] && exit
+
+  compare_dotfriedrice_config
+  ensure_sudo_works
+  create_initial_dirs
+  ask_for_name
+  ask_for_email
+  install_packages
+  install_programming_languages
+  install_configs
+  install_fonts
+  install_gui_themes
+  install_zsh_plugins
+  install_external_scripts
+  configure_sudoers_entries
+  configure_udev_rules
+  configure_systemd_services
+  configure_groups
+  configure_home_configs
+  configure_xdg_directories
+  configure_gui_app_themes
+  configure_git
+  configure_shell
+  install_tmux_plugins
+  create_ssh_key
+  create_gpg_key
+  set_theme "${@}"
+  healthcheck
+  completed_message
+fi
